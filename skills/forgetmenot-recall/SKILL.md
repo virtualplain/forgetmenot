@@ -27,7 +27,7 @@ Each match has `id`, `text`, `created_at`, `cosine_distance`, and sometimes `sou
 
 - Use the distance only to compare matches. There is no fixed limit for a good match, so read the text.
 - Check `created_at`. A note can be out of date. If the code or the user disagrees with a note, trust the current code or the user.
-- Follow the `source` URI when you need more detail or want to verify the note. Open external files or URLs with the available tools. For an `fmn://document/` URI, use `document_read` with the note's `source_revision` when present. The CLI equivalent is `fmn document read <uri> --revision <revision>`.
+- Follow the `source` URI when you need more detail or want to verify the note. Open external files or URLs with the available tools. For an `fmn://document/` URI, pass it as `id` to `document_read`. If recall returns `source_revision`, pass it as `revision` to read the exact version. Otherwise, omit `revision` to open the current version. The CLI equivalent is `fmn document read <uri>` with `--revision <revision>` when available.
 - Do not quote a note as fact when you have not checked a claim about code. Verify names, paths, and flags first.
 - If a note is wrong or old, follow the `forgetmenot-forget` skill to remove or replace it.
 

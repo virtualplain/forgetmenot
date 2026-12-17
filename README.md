@@ -120,6 +120,8 @@ fmn document list --global
 
 `workflow-notes.json` is an array such as `[{"note":"Validate the built release archive.","kind":"workflow"}]`. Publish the complete set of notes for a document revision. A new revision keeps the previous set searchable until you publish its replacement. Recall returns the `fmn://document/` source URI and `source_revision` so you can open the exact Markdown version behind a match.
 
+For an individual note that links to the current document, use `remember --source <fmn-uri>` or set `source` in MCP `remember`. Publishing a new revision replaces the published set and keeps individual notes linked to the document.
+
 ### MCP
 
 `fmn mcp` gives coding agents the same note operations as the CLI, including `edit`. When documents are enabled, it also exposes `document_create`, `document_read`, `document_update`, `document_list`, and `document_publish`. Pass `scope` as `{"type":"project","id":"straddle"}` or `{"type":"global"}`. HTTP uses one JSON-RPC request per `POST` to `/mcp`. Start the server with the same database settings as the CLI to share notes. For Claude Code, run the following commands.

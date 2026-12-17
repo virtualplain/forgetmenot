@@ -10,7 +10,7 @@ Use `forget` to delete notes. It cannot be undone, so be sure of what you delete
 ## Choose the right way
 
 - **By ID** removes one note. Use it for a single wrong or old note. Get the ID from `recall`.
-- **By source** removes every note with that source. Use it when a document changed and you will save its facts again.
+- **By source** removes every note with that source in the selected scope. This includes both published and individual notes when they share an FMN document URI. Use `document_publish` to refresh only the published set.
 
 Give exactly one of `id` or `source`. The tool returns how many notes it removed.
 
@@ -30,7 +30,7 @@ Do the save before the delete so that no knowledge is lost if a step fails.
 
 ## Steps to refresh notes from a source
 
-1. For an FMN-owned document, use `document_update` to save its next revision, then use `document_publish` with the complete set of short notes for that revision. Publication replaces the previous searchable set together.
+1. For an FMN-owned document, use `document_update` to save its next revision, then use `document_publish` with the complete set of short notes for that revision. Publication replaces the previous published set and keeps individual linked notes available. Review individual notes by ID if the source change also affects them.
 2. For an external source, use `list` with its URI and the intended scope to review the notes. The set can include multiple kinds.
 3. Run `forget` with that source and scope, then save the current facts with the same source and scope. The CLI uses `fmn forget --source <uri> --project <id>` or `--global`.
 

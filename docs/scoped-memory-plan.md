@@ -93,7 +93,7 @@ Keeping both stores in one database directory as separate tables would also supp
 
 Provide CLI and MCP operations to create, read, update, and list documents. For the first pass, let the agent supply short notes and use those notes for search. Persist the Markdown revision before publishing its notes. Keep previous revisions readable and record the source revision on the notes so the agent can read the exact text behind a result. Publish each replacement set in the notes database as a unit, keeping the previous set searchable until the replacement succeeds. Make a retry for the same revision idempotent and keep the newest published set when requests arrive out of order. This avoids depending on a transaction across both databases. Document-level search and automatic extraction can follow after testing this workflow.
 
-Use a primary key on document ID for source URI lookups and a unique composite key on `(document_id, revision)` for reading a specific revision. Start document listing with a scope filter and add an index for scoped listing if it becomes slow. Markdown bodies are read by ID in this release. Indexing their contents belongs to a later document-search feature.
+The document store uses B-tree indexes on document ID and a key encoding `(document_id, revision)`. FMN serializes revision writes and checks the current revision to enforce unique revision keys in LanceDB. It refreshes the indexes in batches and keeps recent unindexed revisions readable. Document listing starts with a scope filter. Markdown bodies are read by ID in this release. Indexing their contents belongs to a later document-search feature.
 
 ## Upgrading an existing installation
 

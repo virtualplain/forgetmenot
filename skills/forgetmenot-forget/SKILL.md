@@ -30,8 +30,9 @@ Do the save before the delete so that no knowledge is lost if a step fails.
 
 ## Steps to refresh notes from a source
 
-1. Run `forget` with `source` set to the document identifier.
-2. Run `remember` for each current fact. Use the same `source`.
+1. For an FMN-owned document, use `document_update` to save its next revision, then use `document_publish` with the complete set of short notes for that revision. Publication replaces the previous searchable set together.
+2. For an external source, use `list` with its URI and the intended scope to review the notes. The set can include multiple kinds.
+3. Run `forget` with that source and scope, then save the current facts with the same source and scope. The CLI uses `fmn forget --source <uri> --project <id>` or `--global`.
 
 ## When the user asks you to forget
 

@@ -39,6 +39,7 @@ Bad: `Fixed the thing with the server.`
 
 1. Run `recall` first with the same idea. If a note already says it, do not save it again. If the old note is wrong, replace it (see `forgetmenot-forget`).
 2. Use the `remember` tool of the `forgetmenot` MCP server. If the tools are not available, run `fmn remember "<note>"`.
-3. Add `source` when the note comes from a document that can change, such as a file path or a URL. Use the same source every time for that document. This lets you replace the notes when the document changes.
-4. Keep the returned ID if you may need to delete the note.
-5. Tell the user in one short line what you saved.
+3. Use the project's existing ID for `scope: {"type":"project","id":"<project>"}`. Use `scope: {"type":"global"}` only when the note applies across the user's projects. For the CLI, use `--project <id>` or `--global`.
+4. Set `kind` to `decision`, `workflow`, `preference`, or `handoff` when useful. Leave it empty for a general fact. Use `work_item` for an exact issue URL or a canonical ticket ID used by the project.
+5. When the note comes from a document or issue, use its actual URI as `source`. Prefer a stable repository URL for tracked Markdown and a `file://` URI for a local-only file. For FMN-owned Markdown, use `document_publish` with the complete set of short notes for its current revision.
+6. Keep the returned ID if you may need to edit or delete the note. Tell the user in one short line what you saved.

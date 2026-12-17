@@ -73,7 +73,7 @@ fmn recall "Where should we go for a quiet coffee?"
 
 Lower `cosine_distance` means a closer match. With `--rerank`, each match also has a `rerank_score`, and the matches are ordered by it, highest first.
 
-A source is an ID that you choose, such as a note ID or a URL. `fmn` stores it as given and does not embed it. Several notes can share one source. A match has a `source` key only when the note has a source. Use `fmn forget --source <id>` before you save new facts for a text that changed. The source column has a BTree index.
+Use the URI of the actual document or issue as `source`. Several notes can share it. FMN stores the source as given, returns it on recall, and accepts existing source IDs. Use the same URI when refreshing notes from a document that changed. The source column has a B-tree index.
 
 Notes are stored in the `forgetmenot/memories` folder of your user data directory by default. That is `~/Library/Application Support` on macOS and `~/.local/share` on Linux (or `$XDG_DATA_HOME`). Run `fmn path` to print the folder. Use `--db <path>` or set `FMN_DB` to choose another directory. Notes from older versions are in `./memories`. Move that folder to the new location, or keep using it with `--db ./memories`.
 
@@ -82,8 +82,9 @@ Notes are stored in the `forgetmenot/memories` folder of your user data director
 | Command | What it does |
 | --- | --- |
 | `fmn remember <note>` | Save a note and print its UUID. |
-| `fmn remember --source <id> <note>` | Save a note with the ID of the text it came from. `recall` returns the `source`. |
-| `fmn forget --source <id>` | Delete every note with that source and print how many it removed. |
+| `fmn remember --source <uri> <note>` | Save a note with the URI of the text it came from. `recall` returns the `source`. |
+| `fmn edit <id> [--project <id> \| --global] [--kind <kind>] [--source <uri>] [--work-item <id>]` | Edit metadata in place. Use `--clear <field>` to remove a value. |
+| `fmn forget --source <uri> [--project <id> \| --global]` | Delete notes with that source, optionally within a scope, and print how many it removed. |
 | `fmn forget --id <id>` | Delete the note with that ID and print how many it removed (0 or 1). |
 | `fmn list [--source <id>] [--limit 20]` | Print saved notes as JSON, newest first. It runs no search and loads no model. |
 | `fmn list --sources` | Print each distinct source with its note count as JSON, sorted by source. |
@@ -93,9 +94,35 @@ Notes are stored in the `forgetmenot/memories` folder of your user data director
 | `fmn mcp [--port 8766]` | Serve the notes to coding agents over MCP at `http://127.0.0.1:8766/mcp`. |
 | `fmn mcp --stdio` | Serve MCP on standard input and output, for agents that start the program. |
 
+### Project and global notes
+
+Choose a stable project ID and reuse it from every repository in the project. Use `--global` for notes that apply across projects. `remember`, `recall`, and `list` accept `--project` or `--global`, `--kind`, and `--work-item`. The note kinds are `decision`, `workflow`, `preference`, and `handoff`. You can leave kind empty for a general fact. Use the actual issue URL or a canonical ticket identifier for `--work-item`.
+
+```sh
+fmn remember --project straddle --kind decision --source https://example.org/straddle/plan.md "Validate the built archive before release."
+fmn remember --global --kind preference "Use short commit messages that state facts."
+fmn recall --project straddle --include-global "How should I prepare this release?"
+```
+
+After upgrading, restart MCP and keep your existing database path. Ordinary recall and listing still find existing notes. Use `fmn edit` to assign a project or global scope when you want an existing note to appear in scoped queries. Metadata edits preserve the note ID and embedding.
+
+### FMN-owned Markdown
+
+The optional documents database is created the first time you save an FMN-owned document. By default it sits beside the notes database with `.documents` appended to its directory name. Set `--documents-db <path>` or `FMN_DOCUMENTS_DB` to choose a different location. Use `--no-documents` or `FMN_NO_DOCUMENTS=true` to disable document tools. Back up both directories to preserve FMN-owned Markdown and its searchable notes.
+
+```sh
+fmn document create --global --title "Release workflow" workflow.md
+fmn document publish <id> --revision 1 workflow-notes.json
+fmn document read <id> --revision 1
+fmn document update <id> --revision 1 revised-workflow.md
+fmn document list --global
+```
+
+`workflow-notes.json` is an array such as `[{"note":"Validate the built release archive.","kind":"workflow"}]`. Publish the complete set of notes for a document revision. A new revision keeps the previous set searchable until you publish its replacement. Recall returns the `fmn://document/` source URI and `source_revision` so you can open the exact Markdown version behind a match.
+
 ### MCP
 
-`fmn mcp` is a Model Context Protocol server. It uses the Streamable HTTP transport: each `POST` to `/mcp` carries one JSON-RPC message and gets a JSON reply. It gives agents four tools: `remember`, `recall`, `list`, and `forget`. They work like the commands of the same names. Start the server, then add it to your agent. The server uses the default database location, so it finds the same notes as the command line. For Claude Code, run:
+`fmn mcp` gives coding agents the same note operations as the CLI, including `edit`. When documents are enabled, it also exposes `document_create`, `document_read`, `document_update`, `document_list`, and `document_publish`. Pass `scope` as `{"type":"project","id":"straddle"}` or `{"type":"global"}`. HTTP uses one JSON-RPC request per `POST` to `/mcp`. Start the server with the same database settings as the CLI to share notes. For Claude Code, run the following commands.
 
 ```sh
 fmn mcp

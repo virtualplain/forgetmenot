@@ -206,7 +206,7 @@ impl Server {
             "forget" => self.forget(arguments).await,
             "list" => self.list(arguments).await,
             name @ ("document_create" | "document_update" | "document_read" | "document_list"
-            | "document_publish")
+            | "document_publish" | "document_delete")
                 if self.documents.enabled() =>
             {
                 self.document_call(name, arguments).await
@@ -349,6 +349,10 @@ impl Server {
                 };
                 serde_json::to_string_pretty(&store.read(id()?, rev).await?)?
             }
+            "document_delete" => store
+                .delete(id()?, &LanceStore::new(&self.db))
+                .await?
+                .to_string(),
             "document_list" => {
                 let scope = parse_scope(&args["scope"])?;
                 serde_json::to_string_pretty(&store.list(scope.as_ref(), list_limit(args)?).await?)?
@@ -529,6 +533,8 @@ fn tools(documents: bool) -> Vec<Value> {
                 "inputSchema": {"type": "object", "properties": {"id": id, "revision": revision, "title": title, "markdown": markdown}, "required": ["id", "revision", "markdown"]}}),
             json!({"name": "document_read", "description": "Read a document by ID or source URI. Pass the source_revision from a note to read the exact version behind it.",
                 "inputSchema": {"type": "object", "properties": {"id": id, "revision": revision}, "required": ["id"]}}),
+            json!({"name": "document_delete", "description": "Delete an FMN-owned document and all its revisions when no notes in the selected notes database link to it in any scope. Returns 1 if deleted or 0 if the document is already absent.",
+                "inputSchema": {"type": "object", "properties": {"id": id}, "required": ["id"]}}),
             json!({"name": "document_list", "description": "List FMN-owned documents, newest first, optionally in a project or global scope.",
                 "inputSchema": {"type": "object", "properties": {"scope": scope, "limit": {"type": "integer", "minimum": 0}}}}),
             json!({"name": "document_publish", "description": "Replace a document's searchable short notes with a complete set for its current revision. Each note inherits the document scope, source URI, and revision.",

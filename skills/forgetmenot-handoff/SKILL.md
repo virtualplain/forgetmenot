@@ -32,4 +32,4 @@ If the project keeps handoffs in Markdown, use the URI of its handoff file. When
 
 ## When the task is complete
 
-Remove the handoff notes by ID when they are no longer needed. Save any lasting lesson as a separate note with `forgetmenot-remember`.
+Use `forgetmenot-forget` to remove the handoff notes by ID, including its orphan check for an FMN-owned handoff document. Save any lasting lesson as a separate note with `forgetmenot-remember`.

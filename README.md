@@ -122,9 +122,11 @@ fmn document list --global
 
 For an individual note that links to the current document, use `remember --source <fmn-uri>` or set `source` in MCP `remember`. Publishing a new revision replaces the published set and keeps individual notes linked to the document.
 
+Use `fmn document delete <id-or-uri>` or MCP `document_delete` to remove a document and all its revisions. FMN checks every scope in the selected notes database for linked notes before deleting. To remove the document and its notes, run `fmn forget --source <fmn-uri>` first. The delete operation returns `1` when it removes a document and `0` when the document is already absent. If several notes databases share one documents database, check each notes database for references before deleting.
+
 ### MCP
 
-`fmn mcp` gives coding agents the same note operations as the CLI, including `edit`. When documents are enabled, it also exposes `document_create`, `document_read`, `document_update`, `document_list`, and `document_publish`. Pass `scope` as `{"type":"project","id":"straddle"}` or `{"type":"global"}`. HTTP uses one JSON-RPC request per `POST` to `/mcp`. Start the server with the same database settings as the CLI to share notes. For Claude Code, run the following commands.
+`fmn mcp` gives coding agents the same note operations as the CLI, including `edit`. When documents are enabled, it also exposes `document_create`, `document_read`, `document_update`, `document_list`, `document_publish`, and `document_delete`. Pass `scope` as `{"type":"project","id":"straddle"}` or `{"type":"global"}`. HTTP uses one JSON-RPC request per `POST` to `/mcp`. Start the server with the same database settings as the CLI to share notes. For Claude Code, run the following commands.
 
 ```sh
 fmn mcp

@@ -13,11 +13,11 @@ use lancedb::{
 };
 use uuid::Uuid;
 
-use super::{connect, lance::column, scope_from_key, scope_key, sql_text, writer_lock};
+use super::{LanceStore, connect, lance::column, scope_from_key, scope_key, sql_text, writer_lock};
 use crate::memory::{Document, DocumentInfo, Scope};
 
 const TABLE: &str = "documents";
-const PREFIX: &str = "fmn://document/";
+pub(super) const DOCUMENT_URI_PREFIX: &str = "fmn://document/";
 const INFO_COLUMNS: [&str; 5] = ["id", "title", "scope", "revision", "updated_at"];
 const ID_INDEX: &str = "id_idx";
 const INDEX_BATCH: usize = 128;
@@ -78,7 +78,7 @@ impl DocumentStore {
         markdown: String,
     ) -> Result<DocumentInfo> {
         ensure!(expected > 0, "revision must be a positive integer");
-        let id = document_id(input)?;
+        let id = document_id(input)?.to_string();
         ensure!(self.path.try_exists()?, "document not found");
         let _lock = writer_lock(&self.path).await?;
         let table = self.open().await?.context("document not found")?;
@@ -111,7 +111,7 @@ impl DocumentStore {
 
     pub async fn read(&self, input: &str, revision: Option<u64>) -> Result<Document> {
         ensure!(revision != Some(0), "revision must be a positive integer");
-        let id = document_id(input)?;
+        let id = document_id(input)?.to_string();
         let table = self.open().await?.context("document not found")?;
         let info = match revision {
             Some(revision) => scan_info(&table, Some(revision_filter(&id, revision)))
@@ -122,6 +122,29 @@ impl DocumentStore {
         };
         let markdown = read_markdown(&table, &id, info.revision).await?;
         Ok(Document { info, markdown })
+    }
+
+    /// Removes all revisions if the selected notes database has no links to the document.
+    pub async fn delete(&self, input: &str, notes: &LanceStore) -> Result<u64> {
+        let id = document_id(input)?;
+        if !self.path.try_exists()? {
+            return Ok(0);
+        }
+        // Document publication takes the same locks in this order.
+        let _documents_lock = writer_lock(&self.path).await?;
+        let Some(table) = self.open().await? else {
+            return Ok(0);
+        };
+        let predicate = format!("id = {}", sql_text(&id.to_string()));
+        if table.count_rows(Some(predicate.clone())).await? == 0 {
+            return Ok(0);
+        }
+        let _notes_lock = notes.lock_without_document_links(id).await?;
+        let deleted = table
+            .delete(&predicate)
+            .await
+            .context("delete document revisions")?;
+        Ok(u64::from(deleted.num_deleted_rows > 0))
     }
 
     pub async fn list(&self, scope: Option<&Scope>, limit: usize) -> Result<Vec<DocumentInfo>> {
@@ -143,7 +166,7 @@ impl DocumentStore {
 
     /// Holds the document write lock until publication has updated the note store.
     pub async fn lock_current(&self, input: &str, revision: u64) -> Result<(File, DocumentInfo)> {
-        let id = document_id(input)?;
+        let id = document_id(input)?.to_string();
         ensure!(self.path.try_exists()?, "document not found");
         let lock = writer_lock(&self.path).await?;
         let table = self.open().await?.context("document not found")?;
@@ -168,14 +191,13 @@ impl DocumentStore {
     }
 }
 
-fn document_id(value: &str) -> Result<String> {
-    Ok(Uuid::parse_str(value.strip_prefix(PREFIX).unwrap_or(value))
-        .context("expected a document ID or fmn://document/ URI")?
-        .to_string())
+fn document_id(value: &str) -> Result<Uuid> {
+    Uuid::parse_str(value.strip_prefix(DOCUMENT_URI_PREFIX).unwrap_or(value))
+        .context("expected a document ID or fmn://document/ URI")
 }
 
 fn uri(id: &str) -> String {
-    format!("{PREFIX}{id}")
+    format!("{DOCUMENT_URI_PREFIX}{id}")
 }
 
 fn revision_key(id: &str, revision: u64) -> String {

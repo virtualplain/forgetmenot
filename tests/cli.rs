@@ -393,6 +393,89 @@ fn scoped_notes_can_be_recalled_edited_and_forgotten() {
 }
 
 #[test]
+fn document_delete_checks_every_scope_and_removes_all_revisions() {
+    let work = Workspace::new();
+    let db = work.db("notes");
+    let path = db.to_str().unwrap();
+    let run = |args: &[&str]| {
+        let mut command = vec!["--db", path];
+        command.extend(args);
+        work.ok(&command)
+    };
+    fs::write(work.db("workflow.md"), "# First revision").unwrap();
+    let doc: Value = serde_json::from_str(&run(&[
+        "document",
+        "create",
+        "--title",
+        "Workflow",
+        "--global",
+        "workflow.md",
+    ]))
+    .unwrap();
+    let uri = doc["uri"].as_str().unwrap();
+    fs::write(work.db("workflow.md"), "# Second revision").unwrap();
+    run(&["document", "update", uri, "--revision", "1", "workflow.md"]);
+    let other: Value = serde_json::from_str(&run(&[
+        "document",
+        "create",
+        "--title",
+        "Another workflow",
+        "--global",
+        "workflow.md",
+    ]))
+    .unwrap();
+
+    run(&[
+        "remember",
+        "--global",
+        "--source",
+        uri,
+        "A global note about the document.",
+    ]);
+    let alias = format!(
+        "fmn://document/{}",
+        doc["id"].as_str().unwrap().to_uppercase()
+    );
+    let note = run(&[
+        "remember",
+        "--project",
+        "straddle",
+        "--source",
+        &alias,
+        "A project note about the same document.",
+    ]);
+    assert_eq!(run(&["forget", "--global", "--source", uri]).trim(), "1");
+    assert!(
+        work.fails(&["--db", path, "document", "delete", uri])
+            .contains("document still has linked notes")
+    );
+    assert_eq!(run(&["forget", "--id", note.trim()]).trim(), "1");
+    run(&["document", "read", uri]);
+    assert_eq!(run(&["document", "delete", uri]).trim(), "1");
+    assert_eq!(
+        run(&["document", "delete", doc["id"].as_str().unwrap()]).trim(),
+        "0"
+    );
+    for revision in ["1", "2"] {
+        assert!(
+            work.fails(&[
+                "--db",
+                path,
+                "document",
+                "read",
+                uri,
+                "--revision",
+                revision
+            ])
+            .contains("document revision not found")
+        );
+    }
+    let remaining: Vec<Value> = serde_json::from_str(&run(&["document", "list"])).unwrap();
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0]["id"], other["id"]);
+}
+
+#[test]
 fn forget_does_not_create_a_database() {
     let work = Workspace::new();
     let db = work.db("missing");
@@ -835,9 +918,6 @@ fn mcp_stdio_answers_one_line_per_request() {
         serde_json::from_str::<Value>(&text).unwrap()["markdown"],
         "# Backups\nRun them at midnight."
     );
-    drop(stdin);
-    assert!(child.wait().unwrap().success());
-
     let rows: Vec<Value> = serde_json::from_str(&work.ok(&[
         "--db",
         db.to_str().unwrap(),
@@ -851,6 +931,24 @@ fn mcp_stdio_answers_one_line_per_request() {
     .unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["source_revision"], 2);
+
+    let blocked = tool("document_delete", serde_json::json!({"id": uri}));
+    assert!(blocked.0 && blocked.1.contains("document still has linked notes"));
+    assert_eq!(
+        tool("forget", serde_json::json!({"source": uri})),
+        (false, "1".into())
+    );
+    assert_eq!(
+        tool("document_delete", serde_json::json!({"id": uri})),
+        (false, "1".into())
+    );
+    assert!(tool("document_read", serde_json::json!({"id": uri})).0);
+    assert_eq!(
+        tool("document_delete", serde_json::json!({"id": uri})),
+        (false, "0".into())
+    );
+    drop(stdin);
+    assert!(child.wait().unwrap().success());
 }
 
 #[test]

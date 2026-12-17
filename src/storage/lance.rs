@@ -17,7 +17,9 @@ use lancedb::{
     table::{NewColumnTransform, OptimizeAction, OptimizeOptions},
 };
 
-use super::{connect, scope_from_key, scope_key, sql_text, writer_lock};
+use super::{
+    connect, documents::DOCUMENT_URI_PREFIX, scope_from_key, scope_key, sql_text, writer_lock,
+};
 use crate::memory::{
     Embedding, Kind, Match, ModelId, NewNote, Note, NoteEdit, NoteFilter, NoteMetadata, NoteStore,
     Scope, SourceCount, StoredNote,
@@ -60,6 +62,32 @@ impl LanceStore {
         }
         let lock = writer_lock(&self.path).await?;
         Ok(self.open_notes().await?.map(|table| (lock, table)))
+    }
+
+    /// Keeps the orphan check and the document deletion in the same note-writer lock.
+    pub(super) async fn lock_without_document_links(&self, id: uuid::Uuid) -> Result<File> {
+        let lock = writer_lock(&self.path).await?;
+        let Some(table) = self.open_notes().await? else {
+            return Ok(lock);
+        };
+        let mut batches = table
+            .query()
+            .only_if(format!("{SOURCE} LIKE '{DOCUMENT_URI_PREFIX}%'"))
+            .select(Select::columns(&[SOURCE]))
+            .execute()
+            .await
+            .context("check document links")?;
+        while let Some(batch) = batches.try_next().await? {
+            let sources = column::<StringArray>(&batch, SOURCE)?;
+            let linked = sources.iter().flatten().any(|source| {
+                source
+                    .strip_prefix(DOCUMENT_URI_PREFIX)
+                    .and_then(|suffix| uuid::Uuid::parse_str(suffix).ok())
+                    == Some(id)
+            });
+            ensure!(!linked, "document still has linked notes");
+        }
+        Ok(lock)
     }
 
     /// Replaces the generated notes for one document in a single Lance commit.

@@ -104,6 +104,8 @@ pub(super) enum DocumentAction {
         #[arg(long)]
         revision: Option<u64>,
     },
+    /// Delete an unlinked document and all its revisions.
+    Delete { id: String },
     /// List documents, newest first, without loading their Markdown.
     List {
         #[command(flatten)]
@@ -142,6 +144,9 @@ impl DocumentAction {
                     .await?,
             ),
             Self::Read { id, revision } => print_json(&store.read(&id, revision).await?),
+            Self::Delete { id } => {
+                print_json(&store.delete(&id, &LanceStore::new(notes_db)).await?)
+            }
             Self::List { scope, limit } => {
                 print_json(&store.list(scope.scope().as_ref(), limit).await?)
             }

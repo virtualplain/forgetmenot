@@ -95,6 +95,8 @@ Provide CLI and MCP operations to create, read, update, and list documents. For 
 
 The document store uses B-tree indexes on document ID and a key encoding `(document_id, revision)`. FMN serializes revision writes and checks the current revision to enforce unique revision keys in LanceDB. It refreshes the indexes in batches and keeps recent unindexed revisions readable. Document listing starts with a scope filter. Markdown bodies are read by ID in this release. Indexing their contents belongs to a later document-search feature.
 
+Delete a document and its revisions through `document delete` or `document_delete` after the last linked note is removed. The delete operation checks links across all scopes in the selected notes database while holding the note write lock. The forget skill checks for an orphan after removing a note with an FMN source URI.
+
 ## Upgrading an existing installation
 
 1. Use `fmn path` with the same `--db` or `FMN_DB` setting as your MCP server to find the notes database. For a rollback copy, stop the existing FMN processes and back up that directory before running the new binary.

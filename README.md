@@ -147,7 +147,7 @@ Reranking is opt-in. In the Apple Silicon comparison, GTE ranked 24 of 36 expect
 
 ### Skills
 
-The [`skills/`](skills/README.md) folder has four agent skills that show an agent when and how to use these tools: `forgetmenot-recall`, `forgetmenot-remember`, `forgetmenot-forget`, and `forgetmenot-handoff`. Copy them into `.claude/skills/` in a project, or into `~/.claude/skills/` for all projects. [Install steps](skills/README.md#install)
+The [`skills/`](skills/README.md) folder has four agent skills for recall, remembering, forgetting, and handoffs. Run `./skills/update.sh` from the repository root to install them in `~/.agents/skills/` and link them into `~/.claude/skills/` for Claude Code. [Install steps](skills/README.md#install)
 
 ### Visualise
 

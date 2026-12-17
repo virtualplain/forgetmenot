@@ -30,11 +30,11 @@ It is one executable, `fmn`. Both models, their tokenizers, and the ONNX Runtime
 On macOS (Apple Silicon) or Linux (x86-64), install with [Homebrew](https://brew.sh/):
 
 ```sh
-brew tap tcooper-uk/tap
+brew tap virtualplain/tap
 brew install forgetmenot
 ```
 
-`brew tap` adds the [tcooper-uk/homebrew-tap](https://github.com/tcooper-uk/homebrew-tap) repository. This tap is not part of Homebrew itself. Read its [formula](https://github.com/tcooper-uk/homebrew-tap/blob/main/Formula/forgetmenot.rb) before you install it. Run `brew upgrade forgetmenot` to update later.
+`brew tap` adds the [virtualplain/homebrew-tap](https://github.com/virtualplain/homebrew-tap) repository. This tap is not part of Homebrew itself. Read its [formula](https://github.com/virtualplain/homebrew-tap/blob/main/Formula/forgetmenot.rb) before you install it. Run `brew upgrade forgetmenot` to update later.
 
 You can also [build from source](#build-from-source).
 
@@ -42,7 +42,7 @@ You can also [build from source](#build-from-source).
 
 ```sh
 brew uninstall forgetmenot
-brew untap tcooper-uk/tap
+brew untap virtualplain/tap
 ```
 
 Your notes stay on disk. To find them, run `fmn path`. It prints the database folder, and it respects `--db` and `FMN_DB`. To delete the notes as well, run this before you uninstall:

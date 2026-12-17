@@ -21,7 +21,7 @@ Give exactly one of `id` or `source`. The tool returns how many notes it removed
 3. Use the `forget` tool of the `forgetmenot` MCP server with `id`. If the tools are not available, run `fmn forget --id <id>`.
 4. Check that the count is 1. If it is 0, the ID is wrong or the note is already gone.
 
-## Steps to replace a note
+## Steps to replace an individual note
 
 1. Save the new note first with `remember`. Use the `forgetmenot-remember` skill.
 2. Delete the old note by ID.

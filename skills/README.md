@@ -11,6 +11,8 @@ These skills teach a coding agent when and how to use the Forgetmenot memory too
 
 The skills use the note tools of the `fmn mcp` server and the document tools when they are enabled. The CLI provides the same operations for agents without an MCP connection. See the [MCP setup](../README.md#mcp).
 
+To save an FMN-owned document and make it searchable, use `document_create` followed by `document_publish` with one or more notes. To add an independent note that points to an existing document, pass its URI as `source` in `remember`. [Agent examples](forgetmenot-remember/SKILL.md)
+
 ## Install
 
 Copy or link the folders into the skills directory that your agent reads.

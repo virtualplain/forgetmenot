@@ -85,7 +85,9 @@ Lower `cosine_distance` means a closer match. Add `--rerank` to re-score the clo
 
 ### Storage and limits
 
-Run `fmn path` to locate your notes. By default, Forgetmenot stores them under `forgetmenot/memories` in your user data directory (`~/Library/Application Support` on macOS or `$XDG_DATA_HOME`, usually `~/.local/share`, on Linux). Use `--db <path>` or `FMN_DB` to choose another directory. If you used an older version, move `./memories` to the new location or keep using it with `--db ./memories`.
+Run `fmn path` to see both directories. The defaults are `~/.config/forgetmenot/memories` and `~/.config/forgetmenot/documents` on macOS and Linux. A custom notes directory (`--db` or `FMN_DB`) keeps its own companion database at `<directory>.documents` unless you choose a documents path.
+
+Upgrading from 0.3.0 leaves existing data in place. To keep using the old defaults, set `FMN_DB` to `$HOME/Library/Application Support/forgetmenot/memories` on macOS or `${XDG_DATA_HOME:-$HOME/.local/share}/forgetmenot/memories` on Linux. The old companion database will follow automatically.
 
 Use the document or issue URI as `source`. Several notes can share a source. Reuse the same URI when refreshing notes. Forgetmenot preserves it, indexes it with a B-tree and returns it on recall. Existing source IDs still work.
 
@@ -105,7 +107,7 @@ After upgrading, restart MCP and keep your existing database path. Ordinary reca
 
 ### FMN-owned Markdown
 
-The optional documents database is created the first time you save an FMN-owned document. By default it sits beside the notes database with `.documents` appended to its directory name. Set `--documents-db <path>` or `FMN_DOCUMENTS_DB` to choose a different location. Use `--no-documents` or `FMN_NO_DOCUMENTS=true` to disable document tools. Back up both directories to preserve FMN-owned Markdown and its searchable notes.
+The optional documents database is created the first time you save an FMN-owned document. Set `--documents-db <path>` or `FMN_DOCUMENTS_DB` to choose a different location. Use `--no-documents` or `FMN_NO_DOCUMENTS=true` to disable document tools. Back up both directories to preserve FMN-owned Markdown and its searchable notes.
 
 ```sh
 fmn document create --global --title "Release workflow" workflow.md

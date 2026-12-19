@@ -16,7 +16,7 @@ use crate::{
 
 #[derive(Args)]
 pub(super) struct DocumentOptions {
-    /// Path to the separate document database.
+    /// Document database (defaults to ~/.config/forgetmenot/documents or <custom-db>.documents).
     #[arg(long, global = true, env = "FMN_DOCUMENTS_DB")]
     documents_db: Option<PathBuf>,
     /// Disable FMN-owned documents and their MCP tools.
@@ -25,7 +25,10 @@ pub(super) struct DocumentOptions {
 }
 
 impl DocumentOptions {
-    pub(super) fn access(self, notes_db: &Path) -> DocumentAccess {
+    pub(super) fn access(mut self, notes_db: &Path, default_notes: bool) -> DocumentAccess {
+        if default_notes && self.documents_db.is_none() {
+            self.documents_db = Some(notes_db.with_file_name("documents"));
+        }
         DocumentAccess {
             options: self,
             notes_db: notes_db.to_owned(),

@@ -122,17 +122,13 @@ fn recall_does_not_create_a_database() {
 }
 
 #[test]
-fn the_default_database_is_in_the_user_data_directory() {
+fn the_default_database_is_in_the_config_directory() {
     let work = Workspace::new();
     let id = work.ok(&["remember", "--", "The user likes quiet cafes"]);
     let id = id.trim();
     assert!(!work.0.join("memories").exists());
 
-    let data = if cfg!(target_os = "macos") {
-        work.0.join("home/Library/Application Support")
-    } else {
-        work.0.join("home/.local/share")
-    };
+    let data = work.0.join("home/.config");
     assert!(data.join("forgetmenot/memories").is_dir());
 
     let rows: Vec<Value> = serde_json::from_str(&work.ok(&["recall", "--", QUERY])).unwrap();
@@ -145,7 +141,7 @@ fn path_prints_the_database_directory() {
     let root = work.0.canonicalize().unwrap();
     let default = work.ok(&["path", "notes"]);
     let both = work.ok(&["path"]);
-    assert!(both.contains("memories.documents"));
+    assert!(both.contains(".config/forgetmenot/documents"));
     assert!(work.ok(&["--no-documents", "path"]).contains("Disabled"));
     assert!(
         work.fails(&["path", "documents", "--no-documents"])

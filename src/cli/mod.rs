@@ -26,7 +26,7 @@ const LIST_LIMIT: usize = 20;
 #[command(name = "fmn", version, about)]
 struct Cli {
     /// Local directory for the embedded LanceDB store.
-    /// [default: forgetmenot/memories in the user data directory]
+    /// [default: ~/.config/forgetmenot/memories]
     #[arg(long, global = true, env = "FMN_DB")]
     db: Option<PathBuf>,
     /// Print machine-readable JSON.
@@ -127,17 +127,20 @@ enum Command {
 
 /// The store location when `--db` and `FMN_DB` are not set.
 fn default_db() -> Result<PathBuf> {
-    let data = dirs::data_dir().context("find the user data directory. Use --db to choose one")?;
+    let data = dirs::home_dir()
+        .context("find the home directory. Use --db to choose one")?
+        .join(".config");
     Ok(data.join("forgetmenot").join("memories"))
 }
 
 pub async fn run() -> Result<()> {
     let cli = Cli::parse();
+    let default_notes = cli.db.is_none();
     let db = match cli.db {
         Some(db) => db,
         None => default_db()?,
     };
-    let documents = cli.documents.access(&db);
+    let documents = cli.documents.access(&db, default_notes);
     if let Command::Path { database } = cli.command {
         let notes = documents::database_path(&db)?;
         let docs = (documents.enabled() && !matches!(database, Some(Database::Notes)))

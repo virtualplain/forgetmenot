@@ -53,6 +53,11 @@ enum Command {
         fields: NoteFields,
         note: Option<String>,
     },
+    /// Show a note and its metadata by ID or unique prefix.
+    Show {
+        #[arg(value_parser=non_blank)]
+        id: String,
+    },
     /// Edit a note's metadata in place.
     Edit {
         id: String,
@@ -65,8 +70,11 @@ enum Command {
     /// Delete notes by source or by ID.
     Forget {
         /// Delete every note saved with this source.
-        #[arg(long, value_parser = non_blank, required_unless_present = "id", conflicts_with = "id")]
+        #[arg(long, value_parser = non_blank, required_unless_present_any = ["id","prefix"], conflicts_with_all = ["id","prefix"])]
         source: Option<String>,
+        /// Note ID or unique prefix.
+        #[arg(value_parser=non_blank,conflicts_with="id",value_name="ID")]
+        prefix: Option<String>,
         /// Delete the note with this ID.
         #[arg(long, value_parser = non_blank)]
         id: Option<String>,
@@ -214,20 +222,34 @@ pub async fn run() -> Result<()> {
                 print_json(&serde_json::json!({"id":id}))?;
             }
         }
+        Command::Show { id } => {
+            let note = store.lookup(&id).await?;
+            if cli.json {
+                print_json(&note)?;
+            } else {
+                display::notes(&[note], true)?;
+            }
+        }
         Command::Edit { id, fields, clear } => {
+            let id = resolve_id(&store, id).await?;
             let updated = store.edit(&id, fields.edit(&clear)?).await?;
             if cli.json {
                 print_json(&updated)?;
             }
         }
-        Command::Forget { source, id, scope } => {
+        Command::Forget {
+            source,
+            id,
+            prefix,
+            scope,
+        } => {
             // Deleting needs no model, so skip loading BGE.
             let scope = scope.scope();
-            let removed = match (source, id) {
+            let removed = match (source, id.or(prefix)) {
                 (Some(source), _) => store.forget(&source, scope.as_ref()).await?,
                 (None, Some(id)) => {
                     anyhow::ensure!(scope.is_none(), "scope requires a source");
-                    store.forget_id(&id).await?
+                    store.forget_id(&resolve_id(&store, id).await?).await?
                 }
                 (None, None) => unreachable!("clap requires a target"),
             };
@@ -302,6 +324,13 @@ async fn recall(
         memory::rerank(&mut GteRerank::load()?, query, &mut matches)?;
     }
     Ok(matches)
+}
+
+async fn resolve_id(store: &LanceStore, id: String) -> Result<String> {
+    if let Ok(uuid) = uuid::Uuid::parse_str(&id) {
+        return Ok(uuid.to_string());
+    }
+    Ok(store.lookup(&id).await?.id)
 }
 
 async fn show_sources(store: &impl NoteStore, json: bool) -> Result<()> {

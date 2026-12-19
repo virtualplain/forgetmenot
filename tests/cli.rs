@@ -131,8 +131,10 @@ fn writes_are_quiet_and_remember_reads_pipes() {
     let rows: Value = serde_json::from_str(&work.json(&["list"])).unwrap();
     assert_eq!(rows[0]["text"], "Quiet coffee.");
     let id = rows[0]["id"].as_str().unwrap();
-    assert_eq!(work.ok(&["edit", id, "--global"]), "");
-    assert_eq!(work.ok(&["forget", "--id", id]), "");
+    assert_eq!(work.ok(&["edit", &id[..8], "--global"]), "");
+    assert!(work.ok(&["show", &id[..8]]).contains("global"));
+    assert!(work.fails(&["forget", "%"]).contains("invalid note ID"));
+    assert_eq!(work.ok(&["forget", &id[..8]]), "");
     assert_eq!(work.ok(&["document", "delete", id]), "");
 }
 
@@ -376,7 +378,7 @@ fn forget_removes_one_note_by_id() {
     let gone = work.remember(&db, "Snapshot retention is 30 days.");
     let kept = work.remember(&db, "Snapshots are encrypted.");
 
-    for (id, removed) in [(gone.as_str(), "1"), (gone.as_str(), "0"), ("it's", "0")] {
+    for (id, removed) in [(gone.as_str(), "1"), (gone.as_str(), "0")] {
         assert_eq!(
             work.json(&["--db", path, "forget", "--id", id]).trim(),
             removed
@@ -385,6 +387,7 @@ fn forget_removes_one_note_by_id() {
     let rows = work.recall(&db, "recall", false, query);
     assert_eq!(ids(&rows), [kept.as_str()]);
 
+    work.fails(&["--db", path, "forget", "--id", "it's"]);
     let both = work.fails(&["--db", path, "forget", "--id", "a", "--source", "b"]);
     assert!(both.contains("cannot be used with"), "{both}");
     let neither = work.fails(&["--db", path, "forget"]);

@@ -44,6 +44,12 @@ impl LanceStore {
         Self { path: path.into() }
     }
 
+    /// Look up at most two matches so a prefix cannot select an arbitrary note.
+    pub async fn lookup(&self, id: &str) -> Result<Note> {
+        let table = self.open_notes().await?.context("note not found")?;
+        lookup(&table, id).await
+    }
+
     /// Opens the notes table, or returns `None` when no note exists yet.
     async fn open_notes(&self) -> Result<Option<Table>> {
         if !self.path.try_exists()? {
@@ -157,6 +163,49 @@ impl LanceStore {
         }
         Ok(notes.len())
     }
+}
+
+async fn lookup(table: &Table, id: &str) -> Result<Note> {
+    ensure!(
+        !id.is_empty() && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'),
+        "invalid note ID"
+    );
+    let predicate = format!(
+        "id LIKE {}",
+        sql_text(&format!("{}%", id.to_ascii_lowercase()))
+    );
+    let mut rows = read_notes(
+        table
+            .query()
+            .select(note_columns(has_metadata(table).await?))
+            .only_if(predicate)
+            .limit(2),
+    )
+    .await?;
+    ensure!(rows.len() < 2, "ambiguous note ID, use a longer prefix");
+    rows.pop().context("note not found")
+}
+
+async fn read_notes(query: lancedb::query::Query) -> Result<Vec<Note>> {
+    let mut batches = query.execute().await.context("read notes")?;
+
+    let mut notes = Vec::new();
+    while let Some(batch) = batches.try_next().await? {
+        let ids = column::<StringArray>(&batch, "id")?;
+        let texts = column::<StringArray>(&batch, "text")?;
+        let timestamps = column::<TimestampMicrosecondArray>(&batch, "created_at")?;
+        for index in 0..batch.num_rows() {
+            notes.push(Note {
+                id: ids.value(index).to_owned(),
+                text: texts.value(index).to_owned(),
+                created_at: DateTime::from_timestamp_micros(timestamps.value(index))
+                    .context("invalid note creation time")?,
+                metadata: read_metadata(&batch, index)?,
+            });
+        }
+    }
+
+    Ok(notes)
 }
 
 impl NoteStore for LanceStore {
@@ -287,24 +336,7 @@ impl NoteStore for LanceStore {
         if !filters.is_empty() {
             query = query.only_if(filters.join(" AND "));
         }
-        let mut batches = query.execute().await.context("read notes")?;
-
-        let mut notes = Vec::new();
-        while let Some(batch) = batches.try_next().await? {
-            let ids = column::<StringArray>(&batch, "id")?;
-            let texts = column::<StringArray>(&batch, "text")?;
-            let timestamps = column::<TimestampMicrosecondArray>(&batch, "created_at")?;
-            for index in 0..batch.num_rows() {
-                notes.push(Note {
-                    id: ids.value(index).to_owned(),
-                    text: texts.value(index).to_owned(),
-                    created_at: DateTime::from_timestamp_micros(timestamps.value(index))
-                        .context("invalid note creation time")?,
-                    metadata: read_metadata(&batch, index)?,
-                });
-            }
-        }
-
+        let mut notes = read_notes(query).await?;
         notes.sort_by(|left, right| {
             right
                 .created_at
@@ -675,6 +707,19 @@ mod tests {
         );
         first?;
         second?;
+        store.add(note("abc1", vec![0.0, 1.0], None)).await?;
+        store.add(note("abc2", vec![0.0, 1.0], None)).await?;
+        assert!(
+            store
+                .lookup("abc")
+                .await
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("ambiguous")
+        );
+        store.forget_id("abc1").await?;
+        store.forget_id("abc2").await?;
         let matches = store.nearest(&legacy.embedding, &filter, 1).await?;
         assert_eq!(
             matches[0].id, "scoped",

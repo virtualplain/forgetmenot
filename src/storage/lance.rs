@@ -39,7 +39,51 @@ pub struct LanceStore {
     path: PathBuf,
 }
 
+#[derive(Default)]
+pub struct Summary {
+    pub notes: usize,
+    pub projects: BTreeMap<String, usize>,
+    pub sources: usize,
+}
+
 impl LanceStore {
+    /// Count scopes and distinct sources without loading note text or vectors.
+    pub async fn summary(&self) -> Result<Summary> {
+        let mut summary = Summary::default();
+        let Some(table) = self.open_notes().await? else {
+            return Ok(summary);
+        };
+        let scoped = has_metadata(&table).await?;
+        let columns = if scoped {
+            Select::columns(&[SOURCE, SCOPE])
+        } else {
+            Select::columns(&[SOURCE])
+        };
+        let mut batches = table.query().select(columns).execute().await?;
+        let mut sources = std::collections::HashSet::new();
+        while let Some(batch) = batches.try_next().await? {
+            summary.notes += batch.num_rows();
+            sources.extend(
+                nullable_column::<StringArray>(&batch, SOURCE)?
+                    .iter()
+                    .flatten()
+                    .map(str::to_owned),
+            );
+            if scoped {
+                for key in nullable_column::<StringArray>(&batch, SCOPE)?
+                    .iter()
+                    .flatten()
+                {
+                    if let Scope::Project { id } = scope_from_key(key)? {
+                        *summary.projects.entry(id).or_default() += 1;
+                    }
+                }
+            }
+        }
+        summary.sources = sources.len();
+        Ok(summary)
+    }
+
     pub fn new(path: impl Into<PathBuf>) -> Self {
         Self { path: path.into() }
     }
@@ -688,13 +732,18 @@ fn sql_optional(value: Option<&str>) -> String {
 }
 
 pub(super) fn column<'a, T: Array + 'static>(batch: &'a RecordBatch, name: &str) -> Result<&'a T> {
+    let array = nullable_column::<T>(batch, name)?;
+    ensure!(array.null_count() == 0, "unexpected null in {name} column");
+    Ok(array)
+}
+
+fn nullable_column<'a, T: Array + 'static>(batch: &'a RecordBatch, name: &str) -> Result<&'a T> {
     let array = batch
         .column_by_name(name)
         .with_context(|| format!("missing {name} column"))?;
     let Some(column) = array.as_any().downcast_ref() else {
         bail!("unexpected data type in {name} column");
     };
-    ensure!(array.null_count() == 0, "unexpected null in {name} column");
     Ok(column)
 }
 

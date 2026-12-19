@@ -202,6 +202,47 @@ fn text_edits_preserve_identity_and_refresh_search() {
 }
 
 #[test]
+fn status_counts_notes_and_current_documents() {
+    let w = Workspace::new();
+    assert!(w.ok(&["status"]).contains("0 B"));
+    assert!(!w.db("home/.config/forgetmenot").exists());
+    w.ok(&[
+        "remember",
+        "--project",
+        "project-a",
+        "--source",
+        "guide",
+        "First",
+    ]);
+    w.ok(&["remember", "--global", "--source", "guide", "Second"]);
+    fs::write(w.db("example.md"), "# One").unwrap();
+    let doc: Value = serde_json::from_str(&w.json(&[
+        "doc",
+        "create",
+        "--title",
+        "Example",
+        "--global",
+        "example.md",
+    ]))
+    .unwrap();
+    let uri = doc["uri"].as_str().unwrap();
+    assert_eq!(w.ok(&["doc", "read", uri]), "# One");
+    fs::write(w.db("example.md"), "# Two").unwrap();
+    w.ok(&["doc", "update", uri, "--revision", "1", "example.md"]);
+    w.ok(&["remember", "No scope or source"]);
+    let counts: Value = serde_json::from_str(&w.json(&["status"])).unwrap();
+    assert_eq!(counts["notes"], 3);
+    for key in ["sources", "projects", "documents"] {
+        assert_eq!(counts[key], 1);
+    }
+    for key in ["notes_bytes", "documents_bytes"] {
+        assert!(counts[key].as_u64().unwrap() > 0);
+    }
+    assert!(w.ok(&["projects"]).contains("1  project-a"));
+    assert!(w.ok(&["status", "--no-documents"]).contains("Disabled"));
+}
+
+#[test]
 fn models_rank_a_relevant_note_first() {
     let work = Workspace::new();
     let check: Value = serde_json::from_str(&work.ok(&["model-check"])).unwrap();

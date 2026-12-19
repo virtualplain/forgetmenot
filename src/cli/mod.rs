@@ -4,6 +4,7 @@ mod documents;
 mod mcp;
 mod notes;
 mod serve;
+mod status;
 
 use std::{
     io::{self, Write},
@@ -86,6 +87,10 @@ enum Command {
         #[command(flatten)]
         scope: ScopeArgs,
     },
+    /// Count saved notes, documents, projects and sources and show storage use.
+    Status,
+    /// List projects and their note counts.
+    Projects,
     /// List distinct sources and their note counts.
     Sources,
     /// List saved notes, newest first, or list the distinct sources.
@@ -215,7 +220,7 @@ pub async fn run() -> Result<()> {
     if let Command::Document(action) = cli.command {
         return action.run(documents, db, cli.json).await;
     }
-    let store = LanceStore::new(db);
+    let store = LanceStore::new(&db);
     match cli.command {
         Command::Remember { fields, note } => {
             use std::io::{IsTerminal, Read};
@@ -283,6 +288,8 @@ pub async fn run() -> Result<()> {
                 print_json(&removed)?;
             }
         }
+        Command::Projects => status::projects(&store, cli.json).await?,
+        Command::Status => status::show(&db, &documents, cli.json).await?,
         Command::Sources => show_sources(&store, cli.json).await?,
         Command::List {
             verbose,

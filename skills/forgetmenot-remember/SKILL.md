@@ -60,7 +60,7 @@ Here are `remember` arguments for an additional note linked to the same release 
 
 Run `recall` first to check for the same fact. Use the project's existing ID for project scope and use `{"type":"global"}` for notes that apply across the user's projects. Choose `decision`, `workflow`, `preference`, or `handoff` when useful. A general fact can leave `kind` empty. Use `work_item` for an exact issue URL or the project's canonical ticket ID.
 
-For the CLI, use `fmn remember` with `--source <uri>` and `--project <id>` or `--global`. Keep the returned note ID for edits or deletion, and tell the user what you saved.
+For the CLI, use `fmn remember --json` with `--source <uri>` and `--project <id>` or `--global`. Keep the returned note ID for edits or deletion, and tell the user what you saved.
 
 ## What to save as an individual note
 

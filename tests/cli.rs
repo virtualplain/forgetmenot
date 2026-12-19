@@ -68,9 +68,22 @@ impl Workspace {
         String::from_utf8_lossy(&output.stderr).into_owned()
     }
 
+    fn json(&self, args: &[&str]) -> String {
+        let output = self.ok(&[&["--json"][..], args].concat());
+        if args
+            .iter()
+            .take_while(|arg| **arg != "--")
+            .any(|arg| *arg == "remember")
+        {
+            let value: Value = serde_json::from_str(&output).unwrap();
+            return value["id"].as_str().unwrap().to_owned();
+        }
+        output
+    }
+
     fn remember(&self, db: &Path, text: &str) -> String {
         let id = self
-            .ok(&["--db", db.to_str().unwrap(), "remember", "--", text])
+            .json(&["--db", db.to_str().unwrap(), "remember", "--", text])
             .trim()
             .to_owned();
         assert!(uuid::Uuid::parse_str(&id).is_ok(), "not a UUID: {id}");
@@ -99,6 +112,31 @@ fn ids(rows: &[Value]) -> Vec<&str> {
 }
 
 #[test]
+fn writes_are_quiet_and_remember_reads_pipes() {
+    let work = Workspace::new();
+    let mut child = work
+        .command(&["remember"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"Quiet coffee.\n")
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success() && out.stdout.is_empty());
+    let rows: Value = serde_json::from_str(&work.json(&["list"])).unwrap();
+    assert_eq!(rows[0]["text"], "Quiet coffee.");
+    let id = rows[0]["id"].as_str().unwrap();
+    assert_eq!(work.ok(&["edit", id, "--global"]), "");
+    assert_eq!(work.ok(&["forget", "--id", id]), "");
+    assert_eq!(work.ok(&["document", "delete", id]), "");
+}
+
+#[test]
 fn models_rank_a_relevant_note_first() {
     let work = Workspace::new();
     let check: Value = serde_json::from_str(&work.ok(&["model-check"])).unwrap();
@@ -124,7 +162,7 @@ fn recall_does_not_create_a_database() {
 #[test]
 fn the_default_database_is_in_the_config_directory() {
     let work = Workspace::new();
-    let id = work.ok(&["remember", "--", "The user likes quiet cafes"]);
+    let id = work.json(&["remember", "--", "The user likes quiet cafes"]);
     let id = id.trim();
     assert!(!work.0.join("memories").exists());
 
@@ -205,7 +243,7 @@ fn notes_keep_a_source_that_forget_removes() {
     let query = "How long do we keep snapshots?";
 
     let remember = |text: &str, source: &str| {
-        work.ok(&["--db", path, "remember", "--source", source, "--", text])
+        work.json(&["--db", path, "remember", "--source", source, "--", text])
             .trim()
             .to_owned()
     };
@@ -228,7 +266,7 @@ fn notes_keep_a_source_that_forget_removes() {
 
     for (source, removed) in [("note-8841", "1"), ("note-8841", "0"), ("it's a note", "1")] {
         assert_eq!(
-            work.ok(&["--db", path, "forget", "--source", source])
+            work.json(&["--db", path, "forget", "--source", source])
                 .trim(),
             removed
         );
@@ -252,13 +290,13 @@ fn list_shows_notes_and_sources_without_a_search() {
     let list = |args: &[&str]| -> Vec<Value> {
         let mut command = vec!["--db", path, "list"];
         command.extend(args);
-        serde_json::from_str(&work.ok(&command)).unwrap()
+        serde_json::from_str(&work.json(&command)).unwrap()
     };
     assert!(list(&[]).is_empty());
     assert!(!db.exists(), "list created a database");
 
     let remember = |text: &str, source: &str| {
-        work.ok(&["--db", path, "remember", "--source", source, "--", text])
+        work.json(&["--db", path, "remember", "--source", source, "--", text])
             .trim()
             .to_owned()
     };
@@ -312,7 +350,7 @@ fn forget_removes_one_note_by_id() {
 
     for (id, removed) in [(gone.as_str(), "1"), (gone.as_str(), "0"), ("it's", "0")] {
         assert_eq!(
-            work.ok(&["--db", path, "forget", "--id", id]).trim(),
+            work.json(&["--db", path, "forget", "--id", id]).trim(),
             removed
         );
     }
@@ -333,7 +371,7 @@ fn scoped_notes_can_be_recalled_edited_and_forgotten() {
     let run = |args: &[&str]| {
         let mut command = vec!["--db", path];
         command.extend(args);
-        work.ok(&command)
+        work.json(&command)
     };
     let source = "https://example.org/plan.md";
     let project = run(&[
@@ -415,7 +453,7 @@ fn document_delete_checks_every_scope_and_removes_all_revisions() {
     let run = |args: &[&str]| {
         let mut command = vec!["--db", path];
         command.extend(args);
-        work.ok(&command)
+        work.json(&command)
     };
     fs::write(work.db("workflow.md"), "# First revision").unwrap();
     let doc: Value = serde_json::from_str(&run(&[
@@ -494,7 +532,7 @@ fn document_delete_checks_every_scope_and_removes_all_revisions() {
 fn forget_does_not_create_a_database() {
     let work = Workspace::new();
     let db = work.db("missing");
-    let output = work.ok(&["--db", db.to_str().unwrap(), "forget", "--source", "none"]);
+    let output = work.json(&["--db", db.to_str().unwrap(), "forget", "--source", "none"]);
     assert_eq!(output.trim(), "0");
     assert!(!db.exists());
 }

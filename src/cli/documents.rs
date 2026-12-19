@@ -131,7 +131,12 @@ pub(super) enum DocumentAction {
 }
 
 impl DocumentAction {
-    pub(super) async fn run(self, access: DocumentAccess, notes_db: PathBuf) -> Result<()> {
+    pub(super) async fn run(
+        self,
+        access: DocumentAccess,
+        notes_db: PathBuf,
+        json: bool,
+    ) -> Result<()> {
         let store = access.store()?;
         match self {
             Self::Create { title, scope, file } => {
@@ -152,7 +157,11 @@ impl DocumentAction {
             ),
             Self::Read { id, revision } => print_json(&store.read(&id, revision).await?),
             Self::Delete { id } => {
-                print_json(&store.delete(&id, &LanceStore::new(notes_db)).await?)
+                let deleted = store.delete(&id, &LanceStore::new(notes_db)).await?;
+                if json {
+                    print_json(&deleted)?;
+                }
+                Ok(())
             }
             Self::List { scope, limit } => {
                 print_json(&store.list(scope.scope().as_ref(), limit).await?)

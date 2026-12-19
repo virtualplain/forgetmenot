@@ -65,8 +65,8 @@ class Release:
         return output, {"wall_ms": round(elapsed * 1000, 2), "peak_rss_bytes": rss}
 
     def remember(self, db, text):
-        output, _ = self.run("--db", db, "remember", "--", text)
-        note_id = output.strip()
+        output, _ = self.run("--db", db, "remember", "--json", "--", text)
+        note_id = json.loads(output)["id"]
         require(str(uuid.UUID(note_id)) == note_id, "remember must print the persisted UUID")
         return note_id
 

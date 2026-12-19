@@ -46,13 +46,13 @@ enum Database {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Save a note and print its ID.
+    /// Save a note from an argument or standard input.
     Remember {
         #[command(flatten)]
         fields: NoteFields,
-        note: String,
+        note: Option<String>,
     },
-    /// Edit a note's metadata in place and print how many notes were updated.
+    /// Edit a note's metadata in place.
     Edit {
         id: String,
         #[command(flatten)]
@@ -61,7 +61,7 @@ enum Command {
         #[arg(long, value_enum)]
         clear: Vec<MetadataField>,
     },
-    /// Delete notes by source or by ID and print how many it removed.
+    /// Delete notes by source or by ID.
     Forget {
         /// Delete every note saved with this source.
         #[arg(long, value_parser = non_blank, required_unless_present = "id", conflicts_with = "id")]
@@ -178,19 +178,35 @@ pub async fn run() -> Result<()> {
         };
     }
     if let Command::Document(action) = cli.command {
-        return action.run(documents, db).await;
+        return action.run(documents, db, cli.json).await;
     }
     let store = LanceStore::new(db);
     match cli.command {
         Command::Remember { fields, note } => {
+            use std::io::{IsTerminal, Read};
+            let note = match note {
+                Some(text) if text != "-" => text,
+                None if io::stdin().is_terminal() => {
+                    anyhow::bail!("give a note or pipe text to remember")
+                }
+                _ => {
+                    let mut text = String::new();
+                    io::stdin().read_to_string(&mut text)?;
+                    text.trim_end_matches(['\r', '\n']).to_owned()
+                }
+            };
             let id = Memory::new(Bge::load()?, store)
                 .remember(&note, fields.metadata())
                 .await?;
-            writeln!(io::stdout().lock(), "{id}")?;
+            if cli.json {
+                print_json(&serde_json::json!({"id":id}))?;
+            }
         }
         Command::Edit { id, fields, clear } => {
             let updated = store.edit(&id, fields.edit(&clear)?).await?;
-            writeln!(io::stdout().lock(), "{updated}")?;
+            if cli.json {
+                print_json(&updated)?;
+            }
         }
         Command::Forget { source, id, scope } => {
             // Deleting needs no model, so skip loading BGE.
@@ -203,7 +219,9 @@ pub async fn run() -> Result<()> {
                 }
                 (None, None) => unreachable!("clap requires a target"),
             };
-            writeln!(io::stdout().lock(), "{removed}")?;
+            if cli.json {
+                print_json(&removed)?;
+            }
         }
         Command::List {
             source,

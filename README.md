@@ -10,9 +10,7 @@ The `fmn` executable includes both search models, their tokenizers and ONNX Runt
 
 [![CI](https://github.com/virtualplain/forgetmenot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/virtualplain/forgetmenot/actions/workflows/ci.yml) [![License: MIT or Apache 2.0](https://img.shields.io/badge/license-MIT%20or%20Apache%202.0-B4BDFF?labelColor=384550)](#license)
 
-![Forgetmenot finds the SQLite decision by meaning, then reranks a project decision and a global release reminder together.](docs/assets/demo.gif)
-
-The demo shows the 0.3.0 CLI. Add `--json` to `recall` before piping its output to `jq` with the current CLI.
+![Forgetmenot saves two project notes silently, finds the SQLite decision by meaning, edits the backup schedule by short ID and shows local storage use.](docs/assets/demo.gif)
 
 ## Install
 
@@ -255,7 +253,7 @@ To compare exact and reranked recall on 72 labelled notes and 36 queries:
 python3 scripts/benchmark-reranking.py > /tmp/forgetmenot-reranking.json
 ```
 
-To record the README demo with the release executable, install `jq`, `pyte` and `Pillow`. The recorder uses a temporary database and Menlo on macOS or JetBrains Mono or DejaVu Sans Mono on Linux. To use an installed build, pass `--fmn "$(command -v fmn)"`.
+To record the README demo with the release executable, install `pyte` and `Pillow`. The recorder uses a temporary database and Menlo on macOS or JetBrains Mono or DejaVu Sans Mono on Linux. To use an installed build, pass `--fmn "$(command -v fmn)"`.
 
 ```sh
 python3 scripts/record-demo.py

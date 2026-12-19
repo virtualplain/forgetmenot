@@ -17,6 +17,7 @@ import fcntl
 import os
 import pty
 import random
+import re
 import select
 import shutil
 import struct
@@ -31,7 +32,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 
-COLS, ROWS = 60, 12
+COLS, ROWS = 60, 13
 FONT_SIZE = 24
 PAD = 32
 TITLE_BAR = 64
@@ -41,19 +42,25 @@ TYPE_DELAY = (0.016, 0.024)
 # Each tuple contains a heading and the shell commands shown on that screen.
 SCENES = [
     (
-        "Find a note by meaning",
+        "Search by meaning",
         [
-            'fmn remember \\\n"We chose SQLite so the app can run offline."',
-            'fmn remember "Backups run at midnight."',
-            'fmn recall --json "Why did we pick this database?" | \\\njq -r \'.[0].text\'',
+            'fmn remember --project atlas --kind decision \\\n"We chose SQLite so the app can run offline."',
+            'fmn remember --project atlas \\\n"Backups run at midnight."',
+            'fmn recall --project atlas "Why this database?"',
         ],
     ),
     (
-        "Combine project and global notes",
+        "Edit a note by short ID",
         [
-            'fmn remember --project docs --kind decision \\\n"Publish a static site with GitHub Pages."',
-            'fmn remember --global \\\n"Run the tests before every release."',
-            'fmn recall --json --project docs --include-global --rerank \\\n"How do we ship?" | \\\njq -r \'.[] | [.scope.type, .text] | join("  ")\'',
+            'fmn list --project atlas',
+            'fmn edit {id} --text "Backups run at dawn."',
+            'fmn recall --limit 1 "When do we back up?"',
+        ],
+    ),
+    (
+        "Check local storage",
+        [
+            'fmn status',
         ],
     ),
 ]
@@ -75,7 +82,7 @@ COLORS = {
     "magenta": (198, 160, 246),
     "cyan": (139, 213, 202),
     "white": (220, 223, 228),
-    "brightblack": (110, 115, 141),
+    "brightblack": (158, 167, 179),
     "brightred": (240, 113, 120),
     "brightgreen": (166, 218, 149),
     "brightyellow": (238, 212, 159),
@@ -90,8 +97,9 @@ def load_fonts():
     regular = FONT_DIR / "JetBrainsMono-Regular.ttf"
     bold = FONT_DIR / "JetBrainsMono-Bold.ttf"
     if Path("/System/Library/Fonts/Menlo.ttc").exists():
-        regular = bold = Path("/System/Library/Fonts/Menlo.ttc")
-    elif not regular.exists():
+        menlo = "/System/Library/Fonts/Menlo.ttc"
+        return ImageFont.truetype(menlo, FONT_SIZE), ImageFont.truetype(menlo, FONT_SIZE, index=1)
+    if not regular.exists():
         regular = bold = FONT_FALLBACK
     return ImageFont.truetype(str(regular), FONT_SIZE), ImageFont.truetype(str(bold), FONT_SIZE)
 
@@ -113,7 +121,8 @@ class Recorder:
         self.title = ""
 
     def feed(self, data):
-        self.stream.feed(data)
+        # pyte has no faint attribute. Use the theme's secondary text colour.
+        self.stream.feed(data.replace(b"\x1b[2m", b"\x1b[90m"))
 
     def snap(self, hold):
         """Add the current screen as a frame shown for `hold` seconds."""
@@ -213,8 +222,12 @@ class Recorder:
         print(f"{time.monotonic() - started:5.2f}s  {command}")
 
 
-def save_gif(frames, path):
-    palette_source = frames[-1][0]
+def save_gif(frames, samples, path):
+    # Sample every scene so the palette includes both metadata and headings.
+    width, height = samples[0].size
+    palette_source = Image.new("RGB", (width, height * len(samples)))
+    for i, frame in enumerate(samples):
+        palette_source.paste(frame, (0, i * height))
     palette = palette_source.quantize(colors=64, method=Image.Quantize.MEDIANCUT)
     images, durations = [], []
     for image, seconds in frames:
@@ -239,9 +252,6 @@ def main():
     args = parser.parse_args()
     random.seed(args.seed)
 
-    jq = shutil.which("jq")
-    if not jq:
-        raise SystemExit("jq is required")
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         (tmp / "bin").mkdir()
@@ -258,29 +268,44 @@ def main():
             "COLUMNS": str(COLS),
             "LINES": str(ROWS),
         }
-        (tmp / "bin/jq").symlink_to(Path(jq).resolve())
         rec = Recorder(work, env)
         # Load the models once so the page cache is warm, as it is after first use.
         subprocess.run(["fmn", "--db", str(tmp / "warm"), "recall", "warm up"], env=env,
                        cwd=work, check=True, capture_output=True)
 
+        samples = []
         for index, (title, scene) in enumerate(SCENES):
             rec.title = f"{index + 1:02} / {title}"
             if index:
                 rec.feed(b"\x1b[2J\x1b[H")
             for command in scene:
+                if "{id}" in command:
+                    # Use the short ID printed by the previous list command.
+                    match = re.search(
+                        r"^([0-9a-f]{8})  Backups run at midnight\.",
+                        "\n".join(rec.screen.display), re.MULTILINE,
+                    )
+                    if not match:
+                        raise SystemExit("could not find the backup note in fmn list")
+                    command = command.format(id=match[1])
                 rec.prompt()
-                rec.snap(0.25)
-                rec.type(command)
+                if not rec.frames:
+                    # Give readers who disable animation a useful first frame.
+                    rec.feed(command.replace("\n", "\r\n  ").encode())
+                    rec.snap(0.8)
+                else:
+                    rec.snap(0.2)
+                    rec.type(command)
                 rec.snap(0.35)
                 rec.feed(b"\r\n")
                 rec.run(command)
                 rec.snap(0.25)
             rec.prompt()
             rec.snap(3.4)
+            samples.append(rec.frames[-1][0])
 
         args.out.parent.mkdir(parents=True, exist_ok=True)
-        save_gif(rec.frames, args.out)
+        save_gif(rec.frames, samples, args.out)
         size = args.out.stat().st_size / 1024
         print(f"wrote {args.out} ({len(rec.frames)} frames, {size:.0f} KiB, {rec.width}x{rec.height})")
 

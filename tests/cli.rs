@@ -142,7 +142,26 @@ fn the_default_database_is_in_the_user_data_directory() {
 #[test]
 fn path_prints_the_database_directory() {
     let work = Workspace::new();
-    let default = work.ok(&["path"]);
+    let root = work.0.canonicalize().unwrap();
+    let default = work.ok(&["path", "notes"]);
+    let both = work.ok(&["path"]);
+    assert!(both.contains("memories.documents"));
+    assert!(work.ok(&["--no-documents", "path"]).contains("Disabled"));
+    assert!(
+        work.fails(&["path", "documents", "--no-documents"])
+            .contains("disabled")
+    );
+    let paths: Value = serde_json::from_str(&work.ok(&[
+        "--db",
+        "custom",
+        "--documents-db",
+        "docs",
+        "path",
+        "--json",
+    ]))
+    .unwrap();
+    assert_eq!(paths["documents"], root.join("docs").to_str().unwrap());
+    assert_eq!(paths["notes"], root.join("custom").to_str().unwrap());
     assert!(
         default.trim().ends_with("forgetmenot/memories"),
         "{default}"
@@ -155,8 +174,8 @@ fn path_prints_the_database_directory() {
     assert!(!Path::new(default.trim()).exists());
 
     let db = work.db("elsewhere");
-    let chosen = work.ok(&["--db", db.to_str().unwrap(), "path"]);
-    assert_eq!(chosen.trim(), db.to_str().unwrap());
+    let chosen = work.ok(&["--db", db.to_str().unwrap(), "path", "notes"]);
+    assert_eq!(chosen.trim(), root.join("elsewhere").to_str().unwrap());
 }
 
 #[test]

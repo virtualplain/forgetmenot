@@ -45,6 +45,10 @@ impl DocumentAccess {
 
     pub(super) fn store(&self) -> Result<DocumentStore> {
         ensure!(self.enabled(), "FMN-owned documents are disabled");
+        Ok(DocumentStore::new(self.path()?))
+    }
+
+    pub(super) fn path(&self) -> Result<PathBuf> {
         let notes = database_path(&self.notes_db)?;
         let path = match &self.options.documents_db {
             Some(path) => database_path(path)?,
@@ -61,11 +65,11 @@ impl DocumentAccess {
             path != notes,
             "documents and notes require separate database paths"
         );
-        Ok(DocumentStore::new(path))
+        Ok(path)
     }
 }
 
-fn database_path(path: &Path) -> std::io::Result<PathBuf> {
+pub(super) fn database_path(path: &Path) -> std::io::Result<PathBuf> {
     let absolute = std::path::absolute(path)?;
     absolute.canonicalize().or_else(|_| {
         if let (Some(parent), Some(name)) = (absolute.parent(), absolute.file_name())

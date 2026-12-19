@@ -29,10 +29,19 @@ struct Cli {
     /// [default: forgetmenot/memories in the user data directory]
     #[arg(long, global = true, env = "FMN_DB")]
     db: Option<PathBuf>,
+    /// Print machine-readable JSON.
+    #[arg(long, global = true)]
+    json: bool,
     #[command(flatten)]
     documents: DocumentOptions,
     #[command(subcommand)]
     command: Command,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Database {
+    Notes,
+    Documents,
 }
 
 #[derive(Subcommand)]
@@ -104,8 +113,8 @@ enum Command {
         #[arg(long)]
         stdio: bool,
     },
-    /// Print the database directory that the other commands use.
-    Path,
+    /// Show both database paths or print one directory.
+    Path { database: Option<Database> },
     #[command(hide = true)]
     ModelCheck,
     #[command(hide = true)]
@@ -128,11 +137,36 @@ pub async fn run() -> Result<()> {
         Some(db) => db,
         None => default_db()?,
     };
-    if let Command::Path = cli.command {
-        writeln!(io::stdout().lock(), "{}", db.display())?;
+    let documents = cli.documents.access(&db);
+    if let Command::Path { database } = cli.command {
+        let notes = documents::database_path(&db)?;
+        let docs = (documents.enabled() && !matches!(database, Some(Database::Notes)))
+            .then(|| documents.path())
+            .transpose()?;
+        let single = match database {
+            Some(Database::Notes) => Some(&notes),
+            Some(Database::Documents) => {
+                Some(docs.as_ref().context("FMN-owned documents are disabled")?)
+            }
+            None => None,
+        };
+        if let Some(path) = single {
+            if cli.json {
+                return print_json(path);
+            }
+            writeln!(io::stdout().lock(), "{}", path.display())?;
+        } else if cli.json {
+            return print_json(&serde_json::json!({"notes": notes, "documents": docs}));
+        } else {
+            writeln!(
+                io::stdout().lock(),
+                "Notes       {}\nDocuments   {}",
+                notes.display(),
+                docs.map_or_else(|| "Disabled".into(), |path| path.display().to_string())
+            )?;
+        }
         return Ok(());
     }
-    let documents = cli.documents.access(&db);
     if let Command::Mcp { port, stdio } = cli.command {
         return if stdio {
             mcp::stdio(db, documents).await
@@ -197,7 +231,7 @@ pub async fn run() -> Result<()> {
             print_json(&matches)?;
         }
         Command::Visualise { port } => serve::run(Memory::new(Bge::load()?, store), port).await?,
-        Command::Path | Command::Mcp { .. } | Command::Document(_) => {
+        Command::Path { .. } | Command::Mcp { .. } | Command::Document(_) => {
             unreachable!("handled before the store opens")
         }
         Command::ModelCheck => print_json(&check::run(Bge::load()?, GteRerank::load)?)?,

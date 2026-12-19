@@ -77,7 +77,7 @@ Lower `cosine_distance` means a closer match. Add `--rerank` to re-score the clo
 | `fmn list --sources` | Print each distinct source with its note count as JSON, sorted by source. |
 | `fmn recall <query>` | Print up to five matching notes as JSON. |
 | `fmn recall --rerank <query>` | Rerank the nearest 20 candidates before printing. |
-| `fmn path` | Print the notes database directory. |
+| `fmn path` | Show both database paths. Use `fmn path notes` or `fmn path documents` for one directory. |
 | `fmn document --help` | List the commands for [versioned Markdown](#fmn-owned-markdown). |
 | `fmn visualise [--port 8765]` | Serve a map of the notes at `http://127.0.0.1:8765`. |
 | `fmn mcp [--port 8766]` | Serve the notes to coding agents over MCP at `http://127.0.0.1:8766/mcp`. |

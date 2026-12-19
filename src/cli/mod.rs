@@ -16,7 +16,7 @@ use crate::{
     storage::LanceStore,
 };
 use anyhow::{Context, Result};
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 use documents::{DocumentAction, DocumentOptions};
 use notes::{FilterArgs, MetadataField, NoteFields, ScopeArgs, non_blank};
 
@@ -47,6 +47,8 @@ enum Database {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Generate shell completions for Bash, Zsh, Fish and other shells.
+    Completions { shell: clap_complete::Shell },
     /// Save a note from an argument or standard input.
     Remember {
         #[command(flatten)]
@@ -154,7 +156,17 @@ fn default_db() -> Result<PathBuf> {
 }
 
 pub async fn run() -> Result<()> {
+    if std::env::args_os().len() == 1 {
+        println!(
+            "Forgetmenot — save notes and find them by meaning.\n\n  fmn remember \"Backups run at midnight.\"\n  fmn recall \"When do backups run?\"\n  fmn list\n  fmn path\n\nRun fmn --help for all commands."
+        );
+        return Ok(());
+    }
     let cli = Cli::parse();
+    if let Command::Completions { shell } = cli.command {
+        clap_complete::generate(shell, &mut Cli::command(), "fmn", &mut io::stdout().lock());
+        return Ok(());
+    }
     let default_notes = cli.db.is_none();
     let db = match cli.db {
         Some(db) => db,
@@ -299,7 +311,10 @@ pub async fn run() -> Result<()> {
             }
         }
         Command::Visualise { port } => serve::run(Memory::new(Bge::load()?, store), port).await?,
-        Command::Path { .. } | Command::Mcp { .. } | Command::Document(_) => {
+        Command::Completions { .. }
+        | Command::Path { .. }
+        | Command::Mcp { .. }
+        | Command::Document(_) => {
             unreachable!("handled before the store opens")
         }
         Command::ModelCheck => print_json(&check::run(Bge::load()?, GteRerank::load)?)?,

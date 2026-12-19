@@ -167,6 +167,16 @@ fn terminal_views_keep_scores_and_ids_optional() {
 }
 
 #[test]
+fn getting_started_and_completions_need_no_database() {
+    let w = Workspace::new();
+    assert!(w.ok(&[]).contains("fmn remember"));
+    for shell in ["bash", "zsh", "fish"] {
+        assert!(w.ok(&["completions", shell]).contains("remember"));
+    }
+    assert!(!w.db("home/.config/forgetmenot").exists());
+}
+
+#[test]
 fn models_rank_a_relevant_note_first() {
     let work = Workspace::new();
     let check: Value = serde_json::from_str(&work.ok(&["model-check"])).unwrap();

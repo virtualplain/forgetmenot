@@ -12,7 +12,7 @@ The `fmn` executable includes both search models, their tokenizers and ONNX Runt
 
 ![Forgetmenot finds the SQLite decision by meaning, then reranks a project decision and a global release reminder together.](docs/assets/demo.gif)
 
-The demo uses `jq` to show just the matching text and scope. The [quick start](#quick-start) shows the full JSON output.
+The demo shows the 0.3.0 CLI. Add `--json` to `recall` before piping its output to `jq` with the current CLI.
 
 ## Install
 
@@ -34,9 +34,17 @@ fmn remember "Backups run at midnight."
 fmn recall "Why did we pick this database?"
 ```
 
-Each `remember` prints a note ID. With a fresh database, the SQLite note comes back first, even though neither note contains “database”.
+`remember` stays quiet on success. With a fresh database, the SQLite note comes back first, even though neither note contains “database”.
 
-`recall` returns up to five matches as JSON. Here’s the output from a sample run. Your IDs and timestamps will differ.
+```text
+1. We chose SQLite so the app can run offline.
+    just now
+
+2. Backups run at midnight.
+    just now
+```
+
+Use `fmn recall --json "Why did we pick this database?"` for the same matches with IDs, timestamps and scores.
 
 ```json
 [
@@ -66,17 +74,33 @@ Lower `cosine_distance` means a closer match. Add `--rerank` to re-score the clo
 
 ## Usage
 
+Run `fmn` for examples or `fmn <command> --help` for options. Successful `remember`, `edit`, `forget` and `document delete` commands are silent. Errors go to standard error.
+
+**Upgrading scripts from 0.3.0** — add `--json` to request machine-readable output, including in pipelines. `remember --json` returns an object with an `id` field. Edit and delete commands return the affected count. The JSON layouts of lists, search results and documents are unchanged. Use `fmn path notes` for the notes path alone. MCP responses are unchanged.
+
+```sh
+id=$(printf '%s' 'Coffee at noon' | fmn remember --json | jq -r .id)
+fmn edit "$id" --text "Coffee at one"
+fmn show "$id"
+```
+
+`list` shows the first eight characters of each note ID. Pass a unique prefix to `show`, `edit` or `forget`. If several IDs match, use `list --verbose` and copy a longer prefix. Add `--verbose` to `recall` for full IDs, sources, timestamps and scores.
+
 | Command | What it does |
 | --- | --- |
-| `fmn remember <note>` | Save a note and print its UUID. |
-| `fmn remember --source <uri> <note>` | Save a note with the URI of the text it came from. `recall` returns the `source`. |
-| `fmn edit <id> [--project <id> \| --global] [--kind <kind>] [--source <uri>] [--work-item <id>]` | Edit metadata in place. Use `--clear <field>` to remove a value. |
-| `fmn forget --source <uri> [--project <id> \| --global]` | Delete notes with that source, optionally within a scope, and print how many it removed. |
-| `fmn forget --id <id>` | Delete the note with that ID and print how many it removed (0 or 1). |
-| `fmn list [--source <id>] [--limit 20]` | Print saved notes as JSON, newest first. It runs no search and loads no model. |
-| `fmn list --sources` | Print each distinct source with its note count as JSON, sorted by source. |
-| `fmn recall <query>` | Print up to five matching notes as JSON. |
+| `fmn remember <note>` | Save a note. Omit the argument to read piped text. |
+| `fmn remember --source <uri> <note>` | Save a note with the URI of the text it came from. `recall --verbose` shows the source. |
+| `fmn show <id>` | Show one note and its metadata. |
+| `fmn edit <id> [--text <text>] [--project <id> \| --global] [--kind <kind>] [--source <uri>] [--work-item <id>]` | Edit text or metadata in place. Changing text refreshes its embedding. Use `--clear <field>` to remove a value. |
+| `fmn forget --source <uri> [--project <id> \| --global]` | Delete notes with that source, optionally within a scope. |
+| `fmn forget <id>` | Delete one note. `forget --id <id>` also works. |
+| `fmn list [--source <id>] [--limit 20]` | Show saved notes, newest first. It runs no search and loads no model. |
+| `fmn sources` | List sources and note counts, sorted by source. Also available as `list --sources`. |
+| `fmn recall <query> [--limit 5]` | Show ranked matches. Choose a limit from 1 to 20. |
 | `fmn recall --rerank <query>` | Rerank the nearest 20 candidates before printing. |
+| `fmn projects` | List projects with saved notes and their note counts. |
+| `fmn status` | Count notes, current documents, projects and sources. Show directory sizes including older revisions. |
+| `fmn completions <shell>` | Generate a completion script. For example, run `eval "$(fmn completions zsh)"` after Zsh initialises completion, `source <(fmn completions bash)` in Bash or `fmn completions fish \| source` in Fish. |
 | `fmn path` | Show both database paths. Use `fmn path notes` or `fmn path documents` for one directory. |
 | `fmn document --help` | List the commands for [versioned Markdown](#fmn-owned-markdown). |
 | `fmn visualise [--port 8765]` | Serve a map of the notes at `http://127.0.0.1:8765`. |
@@ -107,6 +131,8 @@ After upgrading, restart MCP and keep your existing database path. Ordinary reca
 
 ### FMN-owned Markdown
 
+Use `doc` as shorthand for `document`. Reading a document prints its Markdown. Add `--json` to include metadata.
+
 The optional documents database is created the first time you save an FMN-owned document. Set `--documents-db <path>` or `FMN_DOCUMENTS_DB` to choose a different location. Use `--no-documents` or `FMN_NO_DOCUMENTS=true` to disable document tools. Back up both directories to preserve FMN-owned Markdown and its searchable notes.
 
 ```sh
@@ -117,15 +143,15 @@ fmn document update <id> --revision 1 revised-workflow.md
 fmn document list --global
 ```
 
-`workflow-notes.json` is an array such as `[{"note":"Validate the built release archive.","kind":"workflow"}]`. Publish the complete set of notes for a document revision. A new revision keeps the previous set searchable until you publish its replacement. Recall returns the `fmn://document/` source URI and `source_revision` so you can open the exact Markdown version behind a match.
+`workflow-notes.json` is an array such as `[{"note":"Validate the built release archive.","kind":"workflow"}]`. Publish the complete set of notes for a document revision. A new revision keeps the previous set searchable until you publish its replacement. `recall --json` returns the `fmn://document/` source URI and `source_revision` so you can open the exact Markdown version behind a match.
 
 For an individual note that links to the current document, use `remember --source <fmn-uri>` or set `source` in MCP `remember`. Publishing a new revision replaces the published set and keeps individual notes linked to the document.
 
-Use `fmn document delete <id-or-uri>` or MCP `document_delete` to remove a document and all its revisions. FMN checks every scope in the selected notes database for linked notes before deleting. To remove the document and its notes, run `fmn forget --source <fmn-uri>` first. The delete operation returns `1` when it removes a document and `0` when the document is already absent. If several notes databases share one documents database, check each notes database for references before deleting.
+Use `fmn document delete <id-or-uri>` or MCP `document_delete` to remove a document and all its revisions. FMN checks every scope in the selected notes database for linked notes before deleting. To remove the document and its notes, run `fmn forget --source <fmn-uri>` first. With `--json` or MCP, deletion returns `1` when it removes a document and `0` when the document is already absent. If several notes databases share one documents database, check each notes database for references before deleting.
 
 ### MCP
 
-`fmn mcp` gives coding agents the same note operations as the CLI, including `edit`. When documents are enabled, it also exposes `document_create`, `document_read`, `document_update`, `document_list`, `document_publish`, and `document_delete`. Pass `scope` as `{"type":"project","id":"notebook"}` or `{"type":"global"}`. HTTP uses one JSON-RPC request per `POST` to `/mcp`. Start the server with the same database settings as the CLI to share notes. For Claude Code, start the server in one terminal and register it in another.
+`fmn mcp` gives coding agents the same note operations as the CLI, including metadata edits. Text edits are available through the CLI. When documents are enabled, it also exposes `document_create`, `document_read`, `document_update`, `document_list`, `document_publish`, and `document_delete`. Pass `scope` as `{"type":"project","id":"notebook"}` or `{"type":"global"}`. HTTP uses one JSON-RPC request per `POST` to `/mcp`. Start the server with the same database settings as the CLI to share notes. For Claude Code, start the server in one terminal and register it in another.
 
 ```sh
 fmn mcp

@@ -5,8 +5,8 @@ Usage:
     pip install pyte pillow
     python3 scripts/record-demo.py [--fmn target/release/fmn] [--out docs/assets/demo.gif]
 
-Each command is typed out, then run in a pseudo-terminal in a fresh temporary
-directory, so the output and the timings are real. A `pyte` screen emulates the
+Commands are typed in short bursts and run against a temporary database.
+The terminal shows real output with pauses for reading. A `pyte` screen emulates the
 terminal and Pillow draws each frame. Pauses longer than MAX_WAIT seconds are
 shortened so the GIF stays short; the first command that loads a model is
 the one most likely to be shortened.
@@ -31,35 +31,40 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 
-COLS, ROWS = 88, 17
-FONT_SIZE = 15
-PAD = 18
-TITLE_BAR = 30
+COLS, ROWS = 60, 12
+FONT_SIZE = 24
+PAD = 32
+TITLE_BAR = 64
 MAX_WAIT = 1.2
-TYPE_DELAY = (0.025, 0.06)
+TYPE_DELAY = (0.016, 0.024)
 
-# Scenes: each is a list of commands. The screen is cleared between scenes.
+# Each tuple contains a heading and the shell commands shown on that screen.
 SCENES = [
-    [
-        'fmn remember "The user doesn\'t like busy cafés, we should only recommend quiet ones"',
-        'fmn remember "Deploys go out on Tuesdays after the 10am standup"',
-        'fmn remember "Sam is allergic to peanuts, check menus before booking"',
-        'fmn remember "The staging database is reset every Sunday night"',
-        "fmn recall \"Where should we go for a quiet coffee?\" | jq '.[0]'",
-    ],
-    [
-        "fmn recall --rerank \"what should I avoid when cooking for Sam?\" | jq -r '.[:3][].text'",
-        "fmn recall \"when can I ship to production?\" | jq -r '.[0].text'",
-    ],
+    (
+        "Find a note by meaning",
+        [
+            'fmn remember \\\n"We chose SQLite so the app can run offline."',
+            'fmn remember "Backups run at midnight."',
+            'fmn recall "Why did we pick this database?" | \\\njq -r \'.[0].text\'',
+        ],
+    ),
+    (
+        "Combine project and global notes",
+        [
+            'fmn remember --project docs --kind decision \\\n"Publish a static site with GitHub Pages."',
+            'fmn remember --global \\\n"Run the tests before every release."',
+            'fmn recall --project docs --include-global --rerank \\\n"How do we ship?" | \\\njq -r \'.[] | [.scope.type, .text] | join("  ")\'',
+        ],
+    ),
 ]
 
 FONT_DIR = Path("/usr/share/fonts/truetype/jetbrains-mono")
 FONT_FALLBACK = Path("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")
 
-BG = (24, 25, 33)
-FG = (220, 223, 228)
-CHROME = (36, 38, 48)
-PROMPT = (126, 200, 160)
+BG = (23, 26, 30)
+FG = (243, 246, 247)
+CHROME = (56, 69, 80)
+PROMPT = (180, 189, 255)
 COLORS = {
     "black": (60, 63, 76),
     "red": (240, 113, 120),
@@ -84,7 +89,9 @@ COLORS = {
 def load_fonts():
     regular = FONT_DIR / "JetBrainsMono-Regular.ttf"
     bold = FONT_DIR / "JetBrainsMono-Bold.ttf"
-    if not regular.exists():
+    if Path("/System/Library/Fonts/Menlo.ttc").exists():
+        regular = bold = Path("/System/Library/Fonts/Menlo.ttc")
+    elif not regular.exists():
         regular = bold = FONT_FALLBACK
     return ImageFont.truetype(str(regular), FONT_SIZE), ImageFont.truetype(str(bold), FONT_SIZE)
 
@@ -103,6 +110,7 @@ class Recorder:
         self.width = PAD * 2 + COLS * self.cell_w
         self.height = TITLE_BAR + PAD * 2 + ROWS * self.cell_h
         self.last = None
+        self.title = ""
 
     def feed(self, data):
         self.stream.feed(data)
@@ -131,17 +139,8 @@ class Recorder:
         image = Image.new("RGB", (self.width, self.height), BG)
         draw = ImageDraw.Draw(image)
         draw.rectangle([0, 0, self.width, TITLE_BAR], fill=CHROME)
-        for i, dot in enumerate([(237, 106, 94), (245, 191, 79), (98, 197, 84)]):
-            x, y = 16 + i * 20, TITLE_BAR // 2
-            draw.ellipse([x - 6, y - 6, x + 6, y + 6], fill=dot)
-        title = "fmn — forgetmenot"
-        draw.text(
-            ((self.width - self.font.getlength(title)) / 2, TITLE_BAR / 2),
-            title,
-            fill=COLORS["brightblack"],
-            font=self.font,
-            anchor="lm",
-        )
+        draw.text((PAD, TITLE_BAR / 2), "Forgetmenot", fill=PROMPT, font=self.bold, anchor="lm")
+        draw.text((self.width - PAD, TITLE_BAR / 2), self.title, fill=FG, font=self.font, anchor="rm")
         top = TITLE_BAR + PAD
         for row in range(ROWS):
             line = self.screen.buffer[row]
@@ -165,16 +164,22 @@ class Recorder:
         if cursor and not self.screen.cursor.hidden:
             x = PAD + self.screen.cursor.x * self.cell_w
             y = top + self.screen.cursor.y * self.cell_h
-            draw.rectangle([x, y + 2, x + self.cell_w - 1, y + self.cell_h - 2], fill=FG)
+            draw.rectangle([x, y + 2, x + self.cell_w - 1, y + self.cell_h - 2], fill=PROMPT)
         return image
 
     def prompt(self):
-        self.feed(b"\x1b[1;32m$\x1b[0m ")
+        self.feed(b"\x1b[38;2;180;189;255m$\x1b[0m ")
 
     def type(self, text):
-        for ch in text:
-            self.feed(ch.encode())
-            self.snap(random.uniform(*TYPE_DELAY))
+        # Paste in short bursts and wrap at explicit shell continuations.
+        for line_number, line in enumerate(text.splitlines()):
+            if line_number:
+                self.feed(b"\r\n  ")
+            if len(line) + 2 >= COLS:
+                raise ValueError(f"command would wrap: {line}")
+            for start in range(0, len(line), 2):
+                self.feed(line[start:start + 2].encode())
+                self.snap(random.uniform(*TYPE_DELAY) * 2)
 
     def run(self, command):
         """Run `command` in a pseudo-terminal and record its output as it arrives."""
@@ -200,6 +205,7 @@ class Recorder:
                 self.snap(min(now - last, MAX_WAIT))
                 self.feed(chunk)
                 last = now
+        os.close(fd)
         _, status = os.waitpid(pid, 0)
         if os.waitstatus_to_exitcode(status) != 0:
             raise SystemExit(f"command failed: {command}")
@@ -233,7 +239,8 @@ def main():
     args = parser.parse_args()
     random.seed(args.seed)
 
-    if not shutil.which("jq"):
+    jq = shutil.which("jq")
+    if not jq:
         raise SystemExit("jq is required")
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
@@ -244,28 +251,33 @@ def main():
         env = {
             "PATH": f"{tmp / 'bin'}:/usr/local/bin:/usr/bin:/bin",
             "HOME": str(tmp),
+            "FMN_DB": str(tmp / "notes"),
+            "FMN_DOCUMENTS_DB": str(tmp / "documents"),
             "TERM": "xterm-256color",
             "LANG": "C.UTF-8",
             "COLUMNS": str(COLS),
             "LINES": str(ROWS),
         }
+        (tmp / "bin/jq").symlink_to(Path(jq).resolve())
         rec = Recorder(work, env)
         # Load the models once so the page cache is warm, as it is after first use.
         subprocess.run(["fmn", "--db", str(tmp / "warm"), "recall", "warm up"], env=env,
                        cwd=work, check=True, capture_output=True)
 
-        for index, scene in enumerate(SCENES):
+        for index, (title, scene) in enumerate(SCENES):
+            rec.title = f"{index + 1:02} / {title}"
             if index:
                 rec.feed(b"\x1b[2J\x1b[H")
             for command in scene:
                 rec.prompt()
-                rec.snap(0.6)
+                rec.snap(0.25)
                 rec.type(command)
                 rec.snap(0.35)
                 rec.feed(b"\r\n")
                 rec.run(command)
+                rec.snap(0.25)
             rec.prompt()
-            rec.snap(3.0)
+            rec.snap(3.4)
 
         args.out.parent.mkdir(parents=True, exist_ok=True)
         save_gif(rec.frames, args.out)

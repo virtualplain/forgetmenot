@@ -1,81 +1,68 @@
-<p align="center">
-  <img src="docs/assets/banner.svg" alt="Forgetmenot: remember notes, recall them by meaning, offline" width="100%">
-</p>
+<h1 align="center">
+  <a href="https://github.com/virtualplain"><img src="docs/assets/banner.svg" width="100%" alt="Forgetmenot by Virtual Plain"></a>
+</h1>
 
-<p align="center">
-  <a href="https://github.com/tcooper-uk/forgetmenot/actions/workflows/ci.yml"><img src="https://github.com/tcooper-uk/forgetmenot/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <img src="https://img.shields.io/badge/rust-1.100-orange?logo=rust" alt="Rust 1.100">
-  <img src="https://img.shields.io/badge/platforms-macOS%20arm64%20%7C%20Linux%20x86--64-blue" alt="Platforms: macOS arm64, Linux x86-64">
-  <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-green" alt="License: MIT OR Apache-2.0"></a>
-</p>
+**Save short notes and find them by meaning, offline.** Forgetmenot is a command-line tool for the times you remember a decision but forget the words you used to describe it.
 
-Forgetmenot is a command-line tool that saves short notes and finds them again by meaning, not by keyword. Ask for "a quiet coffee" and it finds the note that says "the user doesn't like busy cafés".
+The `fmn` executable includes both search models, their tokenizers and ONNX Runtime. Notes live in a local LanceDB database. After installation, you can disconnect before the first run.
 
-It is one executable, `fmn`. Both models, their tokenizers, and the ONNX Runtime are built in, and notes live in a local LanceDB database. Nothing is downloaded at runtime, and it works with networking switched off on first launch.
+[Install](#install) · [Quick start](#quick-start) · [Commands](#usage) · [Coding agents](#mcp) · [Note map](#visualise) · [Build from source](#build-from-source)
 
-<p align="center">
-  <img src="docs/assets/demo.gif" alt="A terminal session: fmn remembers four notes, then recalls the right one for questions that share no keywords with it" width="100%">
-</p>
+[![CI](https://github.com/virtualplain/forgetmenot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/virtualplain/forgetmenot/actions/workflows/ci.yml) [![License: MIT or Apache 2.0](https://img.shields.io/badge/license-MIT%20or%20Apache%202.0-B4BDFF?labelColor=384550)](#license)
 
-## Features
+![Forgetmenot finds the SQLite decision by meaning, then reranks a project decision and a global release reminder together.](docs/assets/demo.gif)
 
-- **Semantic recall.** Notes are embedded with [BGE small English v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) (384 dimensions) and searched by cosine distance.
-- **Optional reranking.** `--rerank` re-scores the top 20 candidates with the GTE ModernBERT Base INT8 cross-encoder. [GTE model](https://huggingface.co/Alibaba-NLP/gte-reranker-modernbert-base)
-- **Fully offline.** Models are pinned, verified, and compiled into the binary.
-- **JSON output.** `recall` prints JSON, so scripts and coding agents can use it directly.
-- **Visual map.** `visualise` serves a local page that plots your notes by similarity or by time.
+The demo uses `jq` to show just the matching text and scope. The [quick start](#quick-start) shows the full JSON output.
 
 ## Install
 
-On macOS (Apple Silicon) or Linux (x86-64), install with [Homebrew](https://brew.sh/):
+On Apple Silicon macOS or x86-64 Linux, use [Homebrew](https://brew.sh/). This installs the [Forgetmenot formula](https://github.com/virtualplain/homebrew-tap/blob/main/Formula/forgetmenot.rb) from Virtual Plain’s tap.
 
 ```sh
-brew tap virtualplain/tap
-brew install forgetmenot
+brew install virtualplain/tap/forgetmenot
 ```
 
-`brew tap` adds the [virtualplain/homebrew-tap](https://github.com/virtualplain/homebrew-tap) repository. This tap is not part of Homebrew itself. Read its [formula](https://github.com/virtualplain/homebrew-tap/blob/main/Formula/forgetmenot.rb) before you install it. Run `brew upgrade forgetmenot` to update later.
-
-You can also [build from source](#build-from-source).
-
-## Uninstall
-
-```sh
-brew uninstall forgetmenot
-brew untap virtualplain/tap
-```
-
-Your notes stay on disk. To find them, run `fmn path`. It prints the database folder, and it respects `--db` and `FMN_DB`. To delete the notes as well, run this before you uninstall:
-
-```sh
-rm -rf "$(fmn path)"
-```
+Run `fmn --version` to check the installation and `brew upgrade forgetmenot` to update. You can also [build from source](#build-from-source).
 
 ## Quick start
 
+Save two notes, then ask a question that uses different words.
+
 ```sh
-fmn remember "The user doesn't like busy cafés, we should only recommend quiet ones"
-fmn recall "Where should we go for a quiet coffee?"
+fmn remember "We chose SQLite so the app can run offline."
+fmn remember "Backups run at midnight."
+fmn recall "Why did we pick this database?"
 ```
 
-`remember` prints the new note's UUID. `recall` prints up to five matches, closest first:
+Each `remember` prints a note ID. With a fresh database, the SQLite note comes back first, even though neither note contains “database”.
+
+`recall` returns up to five matches as JSON. Here’s the output from a sample run. Your IDs and timestamps will differ.
 
 ```json
 [
   {
-    "id": "6f1c2a4e-…",
-    "text": "The user doesn't like busy cafés, we should only recommend quiet ones",
-    "created_at": "2026-12-06T10:15:02.123Z",
-    "cosine_distance": 0.326
+    "id": "0692082f-fcac-42e0-9b12-17c15f6d6d2e",
+    "text": "We chose SQLite so the app can run offline.",
+    "created_at": "2026-12-19T15:28:51.736846Z",
+    "cosine_distance": 0.37054455
+  },
+  {
+    "id": "ff8633cb-aa16-448d-a825-1cc1c4baa990",
+    "text": "Backups run at midnight.",
+    "created_at": "2026-12-19T15:28:51.844719Z",
+    "cosine_distance": 0.54107726
   }
 ]
 ```
 
-Lower `cosine_distance` means a closer match. With `--rerank`, each match also has a `rerank_score`, and the matches are ordered by it, highest first.
+Lower `cosine_distance` means a closer match. Add `--rerank` to re-score the closest 20 candidates. Each result then includes a `rerank_score`, with the highest score first.
 
-Use the URI of the actual document or issue as `source`. Several notes can share it. FMN stores the source as given, returns it on recall, and accepts existing source IDs. Use the same URI when refreshing notes from a document that changed. The source column has a B-tree index.
+## Features
 
-Notes are stored in the `forgetmenot/memories` folder of your user data directory by default. That is `~/Library/Application Support` on macOS and `~/.local/share` on Linux (or `$XDG_DATA_HOME`). Run `fmn path` to print the folder. Use `--db <path>` or set `FMN_DB` to choose another directory. Notes from older versions are in `./memories`. Move that folder to the new location, or keep using it with `--db ./memories`.
+- **Search** — [BGE small English v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) represents each note as a 384-dimensional vector. Optional reranking uses the [GTE ModernBERT Base INT8 cross-encoder](https://huggingface.co/Alibaba-NLP/gte-reranker-modernbert-base). See the [speed and accuracy comparison](docs/reranking-experiment.md).
+- **Project memory** — Keep [project decisions and global preferences](#project-and-global-notes) separate. Link notes to a source or [store versioned Markdown](#fmn-owned-markdown).
+- **Coding agents** — Use the JSON output in scripts or connect an agent through [MCP](#mcp).
+- **Note map** — [Visualise](#visualise) your notes by similarity or creation time.
 
 ## Usage
 
@@ -90,18 +77,28 @@ Notes are stored in the `forgetmenot/memories` folder of your user data director
 | `fmn list --sources` | Print each distinct source with its note count as JSON, sorted by source. |
 | `fmn recall <query>` | Print up to five matching notes as JSON. |
 | `fmn recall --rerank <query>` | Rerank the nearest 20 candidates before printing. |
+| `fmn path` | Print the notes database directory. |
+| `fmn document --help` | List the commands for [versioned Markdown](#fmn-owned-markdown). |
 | `fmn visualise [--port 8765]` | Serve a map of the notes at `http://127.0.0.1:8765`. |
 | `fmn mcp [--port 8766]` | Serve the notes to coding agents over MCP at `http://127.0.0.1:8766/mcp`. |
 | `fmn mcp --stdio` | Serve MCP on standard input and output, for agents that start the program. |
+
+### Storage and limits
+
+Run `fmn path` to locate your notes. By default, Forgetmenot stores them under `forgetmenot/memories` in your user data directory (`~/Library/Application Support` on macOS or `$XDG_DATA_HOME`, usually `~/.local/share`, on Linux). Use `--db <path>` or `FMN_DB` to choose another directory. If you used an older version, move `./memories` to the new location or keep using it with `--db ./memories`.
+
+Use the document or issue URI as `source`. Several notes can share a source. Reuse the same URI when refreshing notes. Forgetmenot preserves it, indexes it with a B-tree and returns it on recall. Existing source IDs still work.
+
+Notes keep their exact text, including spaces and newlines. A note must contain at least one non-whitespace character and fit within 512 BGE tokens. Queries have the same limit, which includes the BGE retrieval instruction.
 
 ### Project and global notes
 
 Choose a stable project ID and reuse it from every repository in the project. Use `--global` for notes that apply across projects. `remember`, `recall`, and `list` accept `--project` or `--global`, `--kind`, and `--work-item`. The note kinds are `decision`, `workflow`, `preference`, and `handoff`. You can leave kind empty for a general fact. Use the actual issue URL or a canonical ticket identifier for `--work-item`.
 
 ```sh
-fmn remember --project straddle --kind decision --source https://example.org/straddle/plan.md "Validate the built archive before release."
+fmn remember --project notebook --kind decision --source https://example.org/notebook/plan.md "Validate the built archive before release."
 fmn remember --global --kind preference "Use short commit messages that state facts."
-fmn recall --project straddle --include-global "How should I prepare this release?"
+fmn recall --project notebook --include-global "How should I prepare this release?"
 ```
 
 After upgrading, restart MCP and keep your existing database path. Ordinary recall and listing still find existing notes. Use `fmn edit` to assign a project or global scope when you want an existing note to appear in scoped queries. Metadata edits preserve the note ID and embedding.
@@ -126,10 +123,13 @@ Use `fmn document delete <id-or-uri>` or MCP `document_delete` to remove a docum
 
 ### MCP
 
-`fmn mcp` gives coding agents the same note operations as the CLI, including `edit`. When documents are enabled, it also exposes `document_create`, `document_read`, `document_update`, `document_list`, `document_publish`, and `document_delete`. Pass `scope` as `{"type":"project","id":"straddle"}` or `{"type":"global"}`. HTTP uses one JSON-RPC request per `POST` to `/mcp`. Start the server with the same database settings as the CLI to share notes. For Claude Code, run the following commands.
+`fmn mcp` gives coding agents the same note operations as the CLI, including `edit`. When documents are enabled, it also exposes `document_create`, `document_read`, `document_update`, `document_list`, `document_publish`, and `document_delete`. Pass `scope` as `{"type":"project","id":"notebook"}` or `{"type":"global"}`. HTTP uses one JSON-RPC request per `POST` to `/mcp`. Start the server with the same database settings as the CLI to share notes. For Claude Code, start the server in one terminal and register it in another.
 
 ```sh
 fmn mcp
+```
+
+```sh
 claude mcp add --transport http forgetmenot http://127.0.0.1:8766/mcp
 ```
 
@@ -140,10 +140,6 @@ claude mcp add forgetmenot -- fmn mcp --stdio
 ```
 
 The HTTP server listens on `127.0.0.1` only. It refuses requests that carry an `Origin` header or a `Host` header for another name. It handles one request at a time and loads the models on first use.
-
-Notes keep their exact text, including spaces and newlines. A note must contain at least one non-whitespace character and fit within 512 BGE tokens. Queries have the same limit, which includes the BGE retrieval instruction.
-
-Reranking is opt-in. In the Apple Silicon comparison, GTE ranked 24 of 36 expected notes first, compared with 23 for exact cosine. The p95 latency was 430 ms with GTE and 70 ms with exact cosine. [Reranking experiment](docs/reranking-experiment.md)
 
 ### Skills
 
@@ -156,6 +152,16 @@ fmn visualise
 ```
 
 Open the printed address in a browser. Each note is a dot. The map view places similar notes close together, and the timeline view orders them by creation time. Point at a dot to read the note, or type a query to highlight the matches and their distances. The server only answers requests for `127.0.0.1` and `localhost`. Use `--port 0` to let the system pick a port.
+
+## Uninstall
+
+Run `fmn path` first if you need to locate your data. Uninstalling leaves your notes and any [Markdown database](#fmn-owned-markdown) on disk.
+
+```sh
+brew uninstall forgetmenot
+```
+
+If no other installed tools use the tap, you can remove it with `brew untap virtualplain/tap`.
 
 ## Build from source
 
@@ -191,7 +197,7 @@ To compare exact and reranked recall on 72 labelled notes and 36 queries:
 python3 scripts/benchmark-reranking.py > /tmp/forgetmenot-reranking.json
 ```
 
-To record the demo GIF at the top of this README again with the release executable (needs `jq`, and `pip install pyte pillow`):
+To record the README demo with the release executable, install `jq`, `pyte` and `Pillow`. The recorder uses a temporary database and Menlo on macOS or JetBrains Mono or DejaVu Sans Mono on Linux. To use an installed build, pass `--fmn "$(command -v fmn)"`.
 
 ```sh
 python3 scripts/record-demo.py
@@ -237,6 +243,8 @@ The `memory` module defines the traits and depends on nothing else. `models` and
 Each note is stored with the name and revision of the model that embedded it. Recall only compares notes from the same model as the query, so changing the embedder never mixes incompatible vectors.
 
 ## Documentation
+
+Reranking is opt-in. In the Apple Silicon comparison, GTE ranked 24 of 36 expected notes first, compared with 23 for exact cosine. The p95 latency was 430 ms with GTE and 70 ms with exact cosine. [Reranking experiment](docs/reranking-experiment.md)
 
 - [Project plan](docs/plan.md): goals and open decisions
 - [Proof of concept plan](docs/poc-plan.md)

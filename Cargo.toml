@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.100"
 description = "Remember notes and recall them by meaning, offline"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/tcooper-uk/forgetmenot"
+repository = "https://github.com/virtualplain/forgetmenot"
 
 [[bin]]
 name = "fmn"

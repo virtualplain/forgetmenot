@@ -6,7 +6,7 @@ Build a Rust CLI that saves a short note to embedded LanceDB and retrieves it by
 
 Use **Codex Cloud on Linux x86-64 with CPU inference** as the primary development workspace. The Linux release gets the first offline verification. Build and verify a separate macOS arm64 executable for Apple Silicon. If an interactive browser editor is needed, use GitHub Codespaces with the same Linux prerequisites and repo-local build commands. [Codex Cloud](https://learn.chatgpt.com/docs/cloud) · [GitHub Codespaces](https://docs.github.com/en/codespaces/about-codespaces/what-are-codespaces)
 
-1. Select the project's private GitHub repository in Codex Cloud and grant Codex access if prompted. [Forgetmenot repository](https://github.com/tcooper-uk/forgetmenot)
+1. Select the project's private GitHub repository in Codex Cloud and grant Codex access if prompted. [Forgetmenot repository](https://github.com/virtualplain/forgetmenot)
 2. Set up a pinned Rust toolchain and the native build dependencies for LanceDB and CPU ONNX Runtime. Keep the build and asset-fetch commands in the repository so the cloud workspace and local checkout can run the same steps.
 3. Fetch Cargo dependencies and pinned model assets during setup. Verify checksums and keep the model files and test LanceDB directories outside tracked source. Build the release executable with the assets embedded.
 4. Test distribution in a clean Linux environment with networking disabled, no model cache, and no separately installed inference runtime. Copy in the release executable and use a fresh writable directory for LanceDB. Repeat this check separately on macOS arm64.

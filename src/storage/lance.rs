@@ -50,6 +50,55 @@ impl LanceStore {
         lookup(&table, id).await
     }
 
+    /// Merge the text and its vector in one commit. Read metadata under the
+    /// writer lock so a concurrent edit cannot be overwritten by a stale copy.
+    pub async fn replace_text(
+        &self,
+        id: &str,
+        text: String,
+        embedding: Embedding,
+        edit: NoteEdit,
+    ) -> Result<u64> {
+        let (_lock, table) = self
+            .open_notes_for_write()
+            .await?
+            .context("note not found")?;
+        let note = lookup(&table, id).await?;
+        let mut metadata = note.metadata;
+        if let Some(source) = edit.source
+            && metadata.source != source
+        {
+            metadata.source = source;
+            metadata.source_revision = None;
+        }
+        if let Some(scope) = edit.scope {
+            metadata.scope = scope;
+        }
+        if let Some(kind) = edit.kind {
+            metadata.kind = kind;
+        }
+        if let Some(item) = edit.work_item {
+            metadata.work_item = item;
+        }
+        let replacement = NewNote {
+            id: note.id,
+            text,
+            created_at: note.created_at,
+            metadata,
+            embedding,
+        };
+        ensure_metadata(&table).await?;
+        let batch = note_batch(&replacement, true)?;
+        let reader = RecordBatchIterator::new([Ok(batch.clone())], batch.schema());
+        let mut merge = table.merge_insert(&["id"]);
+        merge.when_matched_update_all(None);
+        let result = merge
+            .execute(Box::new(reader))
+            .await
+            .context("replace note text")?;
+        Ok(result.num_updated_rows)
+    }
+
     /// Opens the notes table, or returns `None` when no note exists yet.
     async fn open_notes(&self) -> Result<Option<Table>> {
         if !self.path.try_exists()? {

@@ -177,6 +177,31 @@ fn getting_started_and_completions_need_no_database() {
 }
 
 #[test]
+fn text_edits_preserve_identity_and_refresh_search() {
+    let w = Workspace::new();
+    let id = w.json(&["remember", "--source", "guide", "Quiet coffee"]);
+    let before: Value = serde_json::from_str(&w.json(&["show", &id])).unwrap();
+    let text = "The train departs at noon.";
+    assert_eq!(
+        w.ok(&["edit", &id[..8], "--text", text, "--kind", "decision"]),
+        ""
+    );
+    w.fails(&["edit", &id, "--text", " "]);
+    let rows: Value = serde_json::from_str(&w.json(&["recall", text])).unwrap();
+    let note = &rows[0];
+    assert_eq!(note["id"], id);
+    assert_eq!(note["created_at"], before["created_at"]);
+    assert_eq!(note["source"], "guide");
+    assert_eq!(note["kind"], "decision");
+    assert_eq!(note["text"], text);
+    let other = w.json(&["remember", text]);
+    let rows: Vec<Value> = serde_json::from_str(&w.json(&["recall", text])).unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(ids(&rows).contains(&other.as_str()));
+    assert_eq!(rows[0]["cosine_distance"], rows[1]["cosine_distance"]);
+}
+
+#[test]
 fn models_rank_a_relevant_note_first() {
     let work = Workspace::new();
     let check: Value = serde_json::from_str(&work.ok(&["model-check"])).unwrap();

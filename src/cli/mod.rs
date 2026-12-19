@@ -60,9 +60,12 @@ enum Command {
         #[arg(value_parser=non_blank)]
         id: String,
     },
-    /// Edit a note's metadata in place.
+    /// Edit a note's text or metadata in place.
     Edit {
         id: String,
+        /// Replace the note text and update its search embedding.
+        #[arg(long)]
+        text: Option<String>,
         #[command(flatten)]
         fields: NoteFields,
         /// Clear a field. Repeat to clear multiple fields.
@@ -242,9 +245,20 @@ pub async fn run() -> Result<()> {
                 display::notes(&[note], true)?;
             }
         }
-        Command::Edit { id, fields, clear } => {
-            let id = resolve_id(&store, id).await?;
-            let updated = store.edit(&id, fields.edit(&clear)?).await?;
+        Command::Edit {
+            id,
+            text,
+            fields,
+            clear,
+        } => {
+            let edit = fields.edit(&clear)?;
+            let updated = if let Some(text) = text {
+                let embedding = Bge::load()?.embed_note(&text)?;
+                store.replace_text(&id, text, embedding, edit).await?
+            } else {
+                let id = resolve_id(&store, id).await?;
+                store.edit(&id, edit).await?
+            };
             if cli.json {
                 print_json(&updated)?;
             }

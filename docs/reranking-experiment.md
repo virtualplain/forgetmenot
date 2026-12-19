@@ -22,7 +22,7 @@ Use `--fixture` to supply another JSON file with the same structure. The `notes`
 
 ## Model choice
 
-The four-way benchmark compared exact cosine, hs-rerank-1, GTE INT8, and MiniLM INT8. GTE had the best top-1 accuracy and MRR@5 on Linux and Apple Silicon. On the MacBook, it raised top-1 accuracy from 23/36 to 24/36 relative to exact cosine and reduced p95 latency by 64 ms and peak memory by 48% relative to hs-rerank-1. Exact cosine is the default, and `--rerank` selects GTE. [Four-way results](https://github.com/tcooper-uk/forgetmenot/blob/ce809eadab629ce79abbddd9d544cc025570bbad/docs/reranking-experiment.md#compare-gte-and-minilm)
+The four-way benchmark compared exact cosine, hs-rerank-1, GTE INT8, and MiniLM INT8. GTE had the best top-1 accuracy and MRR@5 on Linux and Apple Silicon. On the MacBook, it raised top-1 accuracy from 23/36 to 24/36 relative to exact cosine and reduced p95 latency by 64 ms and peak memory by 48% relative to hs-rerank-1. Exact cosine is the default, and `--rerank` selects GTE. [Four-way results](https://github.com/virtualplain/forgetmenot/blob/ce809eadab629ce79abbddd9d544cc025570bbad/docs/reranking-experiment.md#compare-gte-and-minilm)
 
 ## Linux results
 

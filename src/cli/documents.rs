@@ -7,7 +7,7 @@ use anyhow::{Context, Result, ensure};
 use clap::{Args, Subcommand};
 use serde::Deserialize;
 
-use super::{LIST_LIMIT, notes::ScopeArgs, print_json};
+use super::{LIST_LIMIT, display, notes::ScopeArgs, print_json};
 use crate::{
     memory::{DocumentInfo, Embedder, Kind, Memory, NewNote, NoteMetadata, NoteStore},
     models::Bge,
@@ -138,24 +138,41 @@ impl DocumentAction {
         json: bool,
     ) -> Result<()> {
         let store = access.store()?;
+        let saved = |info: DocumentInfo| {
+            if json {
+                print_json(&info)
+            } else {
+                display::document(&info)
+            }
+        };
         match self {
             Self::Create { title, scope, file } => {
                 let scope = scope
                     .scope()
                     .context("give --project or --global for the document")?;
-                print_json(&store.create(title, scope, read_input(&file)?).await?)
+                saved(store.create(title, scope, read_input(&file)?).await?)
             }
             Self::Update {
                 id,
                 revision,
                 title,
                 file,
-            } => print_json(
-                &store
+            } => saved(
+                store
                     .update(&id, revision, title, read_input(&file)?)
                     .await?,
             ),
-            Self::Read { id, revision } => print_json(&store.read(&id, revision).await?),
+            Self::Read { id, revision } => {
+                let doc = store.read(&id, revision).await?;
+                if json {
+                    return print_json(&doc);
+                }
+                use std::io::Write;
+                std::io::stdout()
+                    .lock()
+                    .write_all(doc.markdown.as_bytes())?;
+                Ok(())
+            }
             Self::Delete { id } => {
                 let deleted = store.delete(&id, &LanceStore::new(notes_db)).await?;
                 if json {
@@ -164,7 +181,17 @@ impl DocumentAction {
                 Ok(())
             }
             Self::List { scope, limit } => {
-                print_json(&store.list(scope.scope().as_ref(), limit).await?)
+                let docs = store.list(scope.scope().as_ref(), limit).await?;
+                if json {
+                    return print_json(&docs);
+                }
+                if docs.is_empty() {
+                    println!("No documents found.");
+                }
+                for doc in docs {
+                    display::document(&doc)?;
+                }
+                Ok(())
             }
             Self::Publish {
                 id,
@@ -183,11 +210,17 @@ impl DocumentAction {
                         notes,
                     )?
                 };
-                print_json(
-                    &notes_store
-                        .publish_document(&info.uri, info.revision, prepared)
-                        .await?,
-                )
+                let count = notes_store
+                    .publish_document(&info.uri, info.revision, prepared)
+                    .await?;
+                if json {
+                    return print_json(&count);
+                }
+                println!(
+                    "Published {count} {}.",
+                    if count == 1 { "note" } else { "notes" }
+                );
+                Ok(())
             }
         }
     }

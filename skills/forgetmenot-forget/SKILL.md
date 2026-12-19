@@ -18,14 +18,14 @@ Give exactly one of `id` or `source`. The tool returns how many notes it removed
 
 1. Run `recall` to find the note. Read its `text` and `id`, and keep its `source` for the orphan check. To see notes without a search, use `list`. Use `list` with `source` to see the notes of one source. Use `list` with `sources` set to see all sources.
 2. Check that the text is the note you mean to remove. Do not delete a note only because it is a close match.
-3. Use the `forget` tool of the `forgetmenot` MCP server with `id`. If the tools are not available, run `fmn forget --id <id>`.
+3. Use the `forget` tool of the `forgetmenot` MCP server with `id`. If the tools are not available, run `fmn forget --json --id <id>`.
 4. Check that the count is 1. If it is 0, the ID is wrong or the note is already gone.
 5. If the removed note had an `fmn://document/` source, check for an orphan.
 
 ## Check for an orphaned document
 
-1. For an `fmn://document/` source, call `list` with the exact URI as `source` and `limit: 1`. Leave out scope, kind, and work item so a note anywhere in the selected notes database can keep the document. In the CLI, use `fmn list --source <fmn-uri> --limit 1`.
-2. If the list is empty, call `document_delete` with the URI as `id`, or run `fmn document delete <fmn-uri>`. FMN rechecks for links before removing the Markdown and all revisions. If the list has a note or FMN reports a remaining link, keep the document.
+1. For an `fmn://document/` source, call `list` with the exact URI as `source` and `limit: 1`. Leave out scope, kind, and work item so a note anywhere in the selected notes database can keep the document. In the CLI, use `fmn list --json --source <fmn-uri> --limit 1`.
+2. If the list is empty, call `document_delete` with the URI as `id`, or run `fmn document delete --json <fmn-uri>`. FMN rechecks for links before removing the Markdown and all revisions. If the list has a note or FMN reports a remaining link, keep the document.
 3. When a document database is deliberately shared by several notes databases, check each one for references before deleting the document. A successful deletion returns `1`. A return of `0` means the document was already absent.
 
 ## Steps to replace an individual note
@@ -39,7 +39,7 @@ Do the save before the delete so that no knowledge is lost if a step fails.
 
 1. For an FMN-owned document, use `document_update` to save its next revision, then use `document_publish` with the complete set of short notes for that revision. Publication replaces the previous published set and keeps individual linked notes available. Review individual notes by ID if the source change also affects them.
 2. For an external source, use `list` with its URI and the intended scope to review the notes. The set can include multiple kinds.
-3. Run `forget` with that source and scope, then save the current facts with the same source and scope. The CLI uses `fmn forget --source <uri> --project <id>` or `--global`.
+3. Run `forget` with that source and scope, then save the current facts with the same source and scope. The CLI uses `fmn forget --json --source <uri> --project <id>` or `--global`.
 
 ## When the user asks you to forget
 

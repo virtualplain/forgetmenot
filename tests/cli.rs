@@ -97,7 +97,7 @@ impl Workspace {
             args.push("--rerank");
         }
         args.extend(["--", query]);
-        serde_json::from_str(&self.ok(&args)).unwrap()
+        serde_json::from_str(&self.json(&args)).unwrap()
     }
 }
 
@@ -137,6 +137,34 @@ fn writes_are_quiet_and_remember_reads_pipes() {
 }
 
 #[test]
+fn terminal_views_keep_scores_and_ids_optional() {
+    let w = Workspace::new();
+    assert_eq!(w.ok(&["list"]), "No notes found.\n");
+    assert_eq!(w.ok(&["doc", "list"]), "No documents found.\n");
+    let id = w.json(&[
+        "remember",
+        "--project",
+        "test",
+        "--source",
+        "guide",
+        "Coffee",
+    ]);
+    w.ok(&["remember", "Tea"]);
+    assert!(w.ok(&["list"]).contains(&id[..8]));
+    assert_eq!(w.ok(&["sources"]), w.ok(&["list", "--sources"]));
+    let text = w.ok(&["recall", "Coffee", "--limit", "1"]);
+    assert!(
+        text.contains("1. Coffee")
+            && text.contains("test ·")
+            && !text.contains("2. ")
+            && !text.contains(&id)
+    );
+    let verbose = w.ok(&["recall", "Coffee", "-v"]);
+    assert!(verbose.contains(&id) && verbose.contains("cosine distance"));
+    w.fails(&["recall", "Coffee", "--limit", "21"]);
+}
+
+#[test]
 fn models_rank_a_relevant_note_first() {
     let work = Workspace::new();
     let check: Value = serde_json::from_str(&work.ok(&["model-check"])).unwrap();
@@ -169,7 +197,7 @@ fn the_default_database_is_in_the_config_directory() {
     let data = work.0.join("home/.config");
     assert!(data.join("forgetmenot/memories").is_dir());
 
-    let rows: Vec<Value> = serde_json::from_str(&work.ok(&["recall", "--", QUERY])).unwrap();
+    let rows: Vec<Value> = serde_json::from_str(&work.json(&["recall", "--", QUERY])).unwrap();
     assert_eq!(ids(&rows), [id]);
 }
 
@@ -971,7 +999,7 @@ fn mcp_stdio_answers_one_line_per_request() {
         serde_json::from_str::<Value>(&text).unwrap()["markdown"],
         "# Backups\nRun them at midnight."
     );
-    let rows: Vec<Value> = serde_json::from_str(&work.ok(&[
+    let rows: Vec<Value> = serde_json::from_str(&work.json(&[
         "--db",
         db.to_str().unwrap(),
         "--no-documents",

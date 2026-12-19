@@ -72,7 +72,7 @@ class Release:
 
     def recall(self, db, query, rerank=False, command="recall"):
         flags = ["--rerank"] if rerank else []
-        output, timing = self.run("--db", db, command, *flags, "--", query)
+        output, timing = self.run("--db", db, command, "--json", *flags, "--", query)
         return json.loads(output), timing
 
 

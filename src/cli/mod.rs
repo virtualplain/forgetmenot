@@ -1,4 +1,5 @@
 mod check;
+mod display;
 mod documents;
 mod mcp;
 mod notes;
@@ -72,8 +73,13 @@ enum Command {
         #[command(flatten)]
         scope: ScopeArgs,
     },
+    /// List distinct sources and their note counts.
+    Sources,
     /// List saved notes, newest first, or list the distinct sources.
     List {
+        /// Include full IDs, timestamps and metadata.
+        #[arg(short, long)]
+        verbose: bool,
         /// Only list notes saved with this source.
         #[arg(long, value_parser = non_blank, conflicts_with = "sources")]
         source: Option<String>,
@@ -86,8 +92,14 @@ enum Command {
         #[arg(long, conflicts_with_all = ["project", "global_scope", "kind", "work_item", "include_global"])]
         sources: bool,
     },
-    /// Find up to five notes related to the query.
+    /// Find notes related to the query.
     Recall {
+        /// Include IDs, timestamps, sources and scores.
+        #[arg(short, long)]
+        verbose: bool,
+        /// Maximum results from the 20 search candidates.
+        #[arg(long,default_value_t=DISPLAY_LIMIT as u32,value_parser=clap::value_parser!(u32).range(1..=20))]
+        limit: u32,
         /// Rerank the nearest 20 candidates with GTE ModernBERT Base INT8.
         #[arg(long)]
         rerank: bool,
@@ -96,7 +108,7 @@ enum Command {
         query: String,
     },
     /// Save, read, list, and publish notes for FMN-owned Markdown documents.
-    #[command(subcommand)]
+    #[command(subcommand, visible_alias = "doc")]
     Document(DocumentAction),
     /// Serve a local web page that draws the notes.
     Visualise {
@@ -223,7 +235,9 @@ pub async fn run() -> Result<()> {
                 print_json(&removed)?;
             }
         }
+        Command::Sources => show_sources(&store, cli.json).await?,
         Command::List {
+            verbose,
             source,
             filter,
             limit,
@@ -231,12 +245,19 @@ pub async fn run() -> Result<()> {
         } => {
             // Listing needs no model, so skip loading BGE.
             if sources {
-                print_json(&store.sources().await?)?;
+                show_sources(&store, cli.json).await?;
             } else {
-                print_json(&store.list(&filter.filter(source), limit).await?)?;
+                let rows = store.list(&filter.filter(source), limit).await?;
+                if cli.json {
+                    print_json(&rows)?;
+                } else {
+                    display::notes(&rows, verbose)?;
+                }
             }
         }
         Command::Recall {
+            verbose,
+            limit,
             rerank,
             query,
             filter,
@@ -248,8 +269,12 @@ pub async fn run() -> Result<()> {
                 rerank,
             )
             .await?;
-            matches.truncate(DISPLAY_LIMIT);
-            print_json(&matches)?;
+            matches.truncate(limit as usize);
+            if cli.json {
+                print_json(&matches)?;
+            } else {
+                display::matches(&matches, verbose)?;
+            }
         }
         Command::Visualise { port } => serve::run(Memory::new(Bge::load()?, store), port).await?,
         Command::Path { .. } | Command::Mcp { .. } | Command::Document(_) => {
@@ -277,6 +302,15 @@ async fn recall(
         memory::rerank(&mut GteRerank::load()?, query, &mut matches)?;
     }
     Ok(matches)
+}
+
+async fn show_sources(store: &impl NoteStore, json: bool) -> Result<()> {
+    let rows = store.sources().await?;
+    if json {
+        print_json(&rows)
+    } else {
+        display::sources(&rows)
+    }
 }
 
 fn print_json(value: &impl serde::Serialize) -> Result<()> {

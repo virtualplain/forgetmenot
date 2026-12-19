@@ -45,7 +45,7 @@ SCENES = [
         [
             'fmn remember \\\n"We chose SQLite so the app can run offline."',
             'fmn remember "Backups run at midnight."',
-            'fmn recall "Why did we pick this database?" | \\\njq -r \'.[0].text\'',
+            'fmn recall --json "Why did we pick this database?" | \\\njq -r \'.[0].text\'',
         ],
     ),
     (
@@ -53,7 +53,7 @@ SCENES = [
         [
             'fmn remember --project docs --kind decision \\\n"Publish a static site with GitHub Pages."',
             'fmn remember --global \\\n"Run the tests before every release."',
-            'fmn recall --project docs --include-global --rerank \\\n"How do we ship?" | \\\njq -r \'.[] | [.scope.type, .text] | join("  ")\'',
+            'fmn recall --json --project docs --include-global --rerank \\\n"How do we ship?" | \\\njq -r \'.[] | [.scope.type, .text] | join("  ")\'',
         ],
     ),
 ]

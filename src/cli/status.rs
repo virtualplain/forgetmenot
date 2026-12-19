@@ -1,4 +1,8 @@
-use super::{documents::DocumentAccess, print_json};
+use super::{
+    documents::DocumentAccess,
+    print_json,
+    style::{accent, muted, strong},
+};
 use crate::storage::LanceStore;
 use anyhow::Result;
 use std::{
@@ -40,10 +44,10 @@ pub(super) async fn projects(store: &LanceStore, json: bool) -> Result<()> {
     }
     let mut out = io::stdout().lock();
     if counts.is_empty() {
-        writeln!(out, "No projects found.")?;
+        writeln!(out, "{}", muted("No projects found."))?;
     }
     for (id, count) in counts {
-        writeln!(out, "{count:>5}  {id}")?;
+        writeln!(out, "{}  {id}", accent(format_args!("{count:>5}")))?;
     }
     Ok(())
 }
@@ -66,12 +70,22 @@ pub(super) async fn show(db: &Path, access: &DocumentAccess, json: bool) -> Resu
             "notes_bytes":note_bytes,"documents_bytes":document_bytes
         }));
     }
-    let docs = documents.map_or_else(|| "Disabled".into(), |n| n.to_string());
-    let storage = document_bytes.map_or_else(|| "Disabled".into(), size);
+    let mut out = io::stdout().lock();
+    writeln!(out, "{}\n", strong("Forgetmenot"))?;
+    writeln!(out, "  Notes       {}", accent(notes))?;
     writeln!(
-        io::stdout().lock(),
-        "Forgetmenot\n\n  Notes       {notes}\n  Documents   {docs}\n  Projects    {projects}\n  Sources     {sources}\n\nStorage\n  Notes       {}\n  Documents   {storage}",
-        size(note_bytes)
+        out,
+        "  Documents   {}",
+        documents.map_or_else(|| muted("Disabled"), accent)
+    )?;
+    writeln!(out, "  Projects    {}", accent(projects))?;
+    writeln!(out, "  Sources     {}", accent(sources))?;
+    writeln!(out, "\n{}\n", strong("Storage"))?;
+    writeln!(out, "  Notes       {}", accent(size(note_bytes)))?;
+    writeln!(
+        out,
+        "  Documents   {}",
+        document_bytes.map_or_else(|| muted("Disabled"), |n| accent(size(n)))
     )?;
     Ok(())
 }

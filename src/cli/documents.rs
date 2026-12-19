@@ -7,7 +7,7 @@ use anyhow::{Context, Result, ensure};
 use clap::{Args, Subcommand};
 use serde::Deserialize;
 
-use super::{LIST_LIMIT, display, notes::ScopeArgs, print_json};
+use super::{LIST_LIMIT, display, notes::ScopeArgs, print_json, style};
 use crate::{
     memory::{DocumentInfo, Embedder, Kind, Memory, NewNote, NoteMetadata, NoteStore},
     models::Bge,
@@ -186,7 +186,7 @@ impl DocumentAction {
                     return print_json(&docs);
                 }
                 if docs.is_empty() {
-                    println!("No documents found.");
+                    println!("{}", style::muted("No documents found."));
                 }
                 for doc in docs {
                     display::document(&doc)?;
@@ -217,7 +217,8 @@ impl DocumentAction {
                     return print_json(&count);
                 }
                 println!(
-                    "Published {count} {}.",
+                    "Published {} {}.",
+                    style::accent(count),
                     if count == 1 { "note" } else { "notes" }
                 );
                 Ok(())

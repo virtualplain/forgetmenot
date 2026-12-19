@@ -102,7 +102,9 @@ Lower `cosine_distance` means a closer match. Add `--rerank` to re-score the clo
 
 ## Usage
 
-Run `fmn` for examples or `fmn <command> --help` for options. Successful `remember`, `edit`, `forget` and `document delete` commands are silent. Errors go to standard error.
+Run `fmn` for examples or `fmn <command> --help` for options. Help and results use your terminal’s colours. Set `NO_COLOR=1` to disable styling, for example `NO_COLOR=1 fmn recall "backups"`. Piped output, JSON and raw Markdown stay plain.
+
+Successful `remember`, `edit`, `forget` and `document delete` commands are silent. Errors go to standard error.
 
 **Upgrading scripts from 0.3.0** — add `--json` to request machine-readable output, including in pipelines. `remember --json` returns an object with an `id` field. Edit and delete commands return the affected count. The JSON layouts of lists, search results and documents are unchanged. Use `fmn path notes` for the notes path alone. MCP responses are unchanged.
 

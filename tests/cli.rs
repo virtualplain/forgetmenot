@@ -167,6 +167,33 @@ fn terminal_views_keep_scores_and_ids_optional() {
 }
 
 #[test]
+fn help_styles_reach_nested_commands_and_pipes_stay_plain() {
+    let w = Workspace::new();
+    for args in [
+        &["--help"][..],
+        &["doc", "create", "--help"],
+        &["help", "recall"],
+    ] {
+        let plain = w.ok(args);
+        assert!(!plain.contains('\x1b'));
+        // Clap can force colour for testing without a terminal.
+        let output = w.command(args).env("CLICOLOR_FORCE", "1").output().unwrap();
+        assert!(output.status.success());
+        let styled = String::from_utf8(output.stdout).unwrap();
+        assert!(styled.contains("\x1b[34mUsage:"), "{styled}");
+    }
+    for args in [&[][..], &["status"], &["path"], &["list"], &["doc", "list"]] {
+        let output = w
+            .command(args)
+            .env("TERM", "xterm-256color")
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        assert!(!output.stdout.contains(&0x1b));
+    }
+}
+
+#[test]
 fn getting_started_and_completions_need_no_database() {
     let w = Workspace::new();
     assert!(w.ok(&[]).contains("fmn remember"));

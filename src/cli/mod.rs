@@ -5,6 +5,7 @@ mod mcp;
 mod notes;
 mod serve;
 mod status;
+mod style;
 
 use std::{
     io::{self, Write},
@@ -25,7 +26,7 @@ const DISPLAY_LIMIT: usize = 5;
 const LIST_LIMIT: usize = 20;
 
 #[derive(Parser)]
-#[command(name = "fmn", version, about)]
+#[command(name = "fmn", version, about, styles = style::HELP)]
 struct Cli {
     /// Local directory for the embedded LanceDB store.
     /// [default: ~/.config/forgetmenot/memories]
@@ -165,9 +166,7 @@ fn default_db() -> Result<PathBuf> {
 
 pub async fn run() -> Result<()> {
     if std::env::args_os().len() == 1 {
-        println!(
-            "Forgetmenot — save notes and find them by meaning.\n\n  fmn remember \"Backups run at midnight.\"\n  fmn recall \"When do backups run?\"\n  fmn list\n  fmn path\n\nRun fmn --help for all commands."
-        );
+        display::quick_start()?;
         return Ok(());
     }
     let cli = Cli::parse();
@@ -203,9 +202,14 @@ pub async fn run() -> Result<()> {
         } else {
             writeln!(
                 io::stdout().lock(),
-                "Notes       {}\nDocuments   {}",
+                "{}       {}\n{}   {}",
+                style::accent("Notes"),
                 notes.display(),
-                docs.map_or_else(|| "Disabled".into(), |path| path.display().to_string())
+                style::accent("Documents"),
+                docs.map_or_else(
+                    || style::muted("Disabled"),
+                    |path| path.display().to_string()
+                )
             )?;
         }
         return Ok(());

@@ -24,6 +24,34 @@ brew install virtualplain/tap/forgetmenot
 
 Run `fmn --version` to check the installation and `brew upgrade forgetmenot` to update. You can also [build from source](#build-from-source).
 
+### Shell completions
+
+Run `fmn --help` and check for `completions`. Version 0.3.0 predates this command. To try a local build, put its `target/release` directory first on your shell’s `PATH`.
+
+Choose your shell below. Run the commands in your terminal for the current session, or add them to the indicated startup file for future sessions. Skip this step if your package manager already provides working completions.
+
+**Zsh** — in `~/.zshrc`, after Homebrew’s `brew shellenv` or your shell framework loads. Skip the first two lines if your configuration already runs `compinit`.
+
+```zsh
+autoload -Uz compinit
+compinit
+eval "$(fmn completions zsh)"
+```
+
+**Bash** — in `~/.bashrc` or the file your interactive Bash session reads.
+
+```bash
+eval "$(fmn completions bash)"
+```
+
+**Fish** — in `~/.config/fish/config.fish`.
+
+```fish
+fmn completions fish | source
+```
+
+Type `fmn rec` and press Tab. Your shell should complete it to `fmn recall`. For Homebrew’s shell-wide setup, see [Homebrew shell completion](https://docs.brew.sh/Shell-Completion).
+
 ## Quick start
 
 Save two notes, then ask a question that uses different words.
@@ -100,7 +128,7 @@ fmn show "$id"
 | `fmn recall --rerank <query>` | Rerank the nearest 20 candidates before printing. |
 | `fmn projects` | List projects with saved notes and their note counts. |
 | `fmn status` | Count notes, current documents, projects and sources. Show directory sizes including older revisions. |
-| `fmn completions <shell>` | Generate a completion script. For example, run `eval "$(fmn completions zsh)"` after Zsh initialises completion, `source <(fmn completions bash)` in Bash or `fmn completions fish \| source` in Fish. |
+| `fmn completions <shell>` | Generate a [shell completion script](#shell-completions). |
 | `fmn path` | Show both database paths. Use `fmn path notes` or `fmn path documents` for one directory. |
 | `fmn document --help` | List the commands for [versioned Markdown](#fmn-owned-markdown). |
 | `fmn visualise [--port 8765]` | Serve a map of the notes at `http://127.0.0.1:8765`. |
